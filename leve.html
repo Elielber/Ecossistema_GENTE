@@ -25043,6 +25043,109 @@ function irParaSucessoFeedback() {
     }
 }
 
+
+// ===== Eventos futuros + projeção mensal (contrato de testes · horizonte) =====
+/** Diferença em meses entre dois YYYY-MM (b - a). null se inválido. */
+function _diffMeses(a, b) {
+    const ma = /^(\d{4})-(\d{2})$/.exec(String(a || ''));
+    const mb = /^(\d{4})-(\d{2})$/.exec(String(b || ''));
+    if (!ma || !mb) return null;
+    const ia = Number(ma[1]) * 12 + (Number(ma[2]) - 1);
+    const ib = Number(mb[1]) * 12 + (Number(mb[2]) - 1);
+    return ib - ia;
+}
+
+/** Evento ocorre neste YYYY-MM? (1ª ocorrência, recorrente anual, ou parcela em meses[]) */
+function _eventoCaiNoMes(ev, mes) {
+    if (!ev || !mes) return false;
+    if (!/^(\d{4})-(0[1-9]|1[0-2])$/.test(String(mes))) return false;
+    const evMes = ev.mes;
+    if (!evMes || !/^(\d{4})-(0[1-9]|1[0-2])$/.test(String(evMes))) return false;
+    if (evMes === mes) return true;
+    if (ev.recorrente) {
+        // mesmo mês do ano e mes >= primeira ocorrência
+        if (String(evMes).slice(5) === String(mes).slice(5) && String(mes) >= String(evMes)) return true;
+        return false;
+    }
+    if (Array.isArray(ev.meses) && ev.meses.length > 0) {
+        const idx = _diffMeses(evMes, mes);
+        return idx != null && idx >= 0 && idx < ev.meses.length;
+    }
+    return false;
+}
+
+/**
+ * Projeta o plano de um mês civil a partir do plano vivo + eventos.
+ * Puro: não grava, não altera state.
+ */
+function projetarMes(orc, mes, opcoes) {
+    const o = orc || {};
+    const opts = opcoes || {};
+    const incluir = opts.incluirEventos !== false;
+    const eventos = Array.isArray(opts.eventos) ? opts.eventos
+        : (Array.isArray(o.eventosFuturos) ? o.eventosFuturos : []);
+
+    let base;
+    try {
+        base = (typeof _planoVivo === 'function') ? _planoVivo(o, mes) : { entradas: [], saidas: [] };
+    } catch (_) {
+        base = { entradas: [], saidas: [] };
+    }
+    if (!base || typeof base !== 'object') base = { entradas: [], saidas: [] };
+
+    const entradas = (Array.isArray(base.entradas) ? base.entradas : []).map(e => Object.assign({}, e));
+    const saidas = (Array.isArray(base.saidas) ? base.saidas : []).map(s => Object.assign({}, s));
+    const aplicados = [];
+
+    const noMes = incluir ? eventos.filter(ev => _eventoCaiNoMes(ev, mes)) : [];
+
+    noMes.forEach(ev => {
+        const valor = Number(ev.valor) || 0;
+        if (!(valor > 0)) return;
+
+        if (ev.refId) {
+            const lista = ev.tipo === 'entrada' ? entradas : saidas;
+            const linha = lista.find(x => x && x.id === ev.refId);
+            if (linha) {
+                linha.valor = valor;
+                linha.origem = 'evento';
+                aplicados.push(ev.id);
+                return;
+            }
+        }
+        // criação só neste mês (ou refId não encontrado)
+        const item = {
+            id: ev.id,
+            nome: ev.nome || (ev.tipo === 'entrada' ? 'Entrada' : 'Saída'),
+            valor: valor,
+            origem: 'evento'
+        };
+        if (ev.tipo === 'saida') {
+            item.caixa = ev.caixa || 'base';
+            saidas.push(item);
+        } else {
+            entradas.push(item);
+        }
+        aplicados.push(ev.id);
+    });
+
+    const sum = (arr) => (arr || []).reduce((s, x) => s + (Number(x.valor) || 0), 0);
+    const te = sum(entradas);
+    const ts = sum(saidas);
+
+    return {
+        mes: mes,
+        entradas: entradas,
+        saidas: saidas,
+        totais: {
+            entradas: te,
+            saidas: ts,
+            folego: te - ts
+        },
+        eventosAplicados: aplicados
+    };
+}
+
 </script>
 </body>
 </html>
