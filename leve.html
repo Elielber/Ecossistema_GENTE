@@ -21494,6 +21494,31 @@ function _simSnapshotAtual() {
     };
 }
 
+// Plano gravado para o mês seguinte ao atual (ou null se não houver / já aplicado / descartado)
+function _simPlanoDoProxMes() {
+    const p = state.orcamento && state.orcamento.planoPlanejado;
+    if (!p || p.aplicadoEm || p.descartadoEm || !Array.isArray(p.alteracoes) || !p.alteracoes.length) return null;
+    return p.mes === _planoProxMes(new Date()) ? p : null;
+}
+
+// Cenário = orçamento de hoje com o plano aplicado numa CÓPIA (o orçamento real não muda)
+
+function _simSnapshotDoPlano() {
+    if (!_simPlanoDoProxMes()) return null;
+    const vivos = new Set();
+    ((state.orcamento.rendaDetalhe && state.orcamento.rendaDetalhe.fontes) || []).forEach(f => vivos.add(f.id));
+    (state.orcamento.categorias || []).forEach(c => vivos.add(c.id));
+    const clone = JSON.parse(JSON.stringify(state.orcamento));
+    _planoAplicar(clone, 'simulador');
+    const ex = _obterFolegoExtratoDados(clone);
+    // linha criada pelo plano ganha id novo: refId só vale se a linha existe no orçamento de hoje
+    const ref = id => (id && vivos.has(id)) ? id : null;
+    return {
+        entradas: ex.entradas.map(e => ({ id: _simUid(), refId: ref(e.refId), nome: e.nome, valor: e.valor })),
+        saidas: ex.saidas.map(x => ({ id: _simUid(), refId: ref(x.refId), nome: x.nome, valor: x.valor, caixa: x.caixa, icone: x.icone }))
+    };
+}
+
 function _simSoma(lista) {
     return (lista || []).reduce((acc, x) => acc + (Number(x && x.valor) || 0), 0);
 }
@@ -21520,6 +21545,46 @@ function _simCopiarDoAtual(k) {
     const sim = _garantirSimulador(state.orcamento);
     if (!sim) return;
     sim.cenarios[k] = _simSnapshotAtual();
+    _simGravar(sim);
+    _renderizarSimuladorCenarios();
+}
+
+function _simCopiarDoPlano(k) {
+    if (!_simK(k)) return;
+    const snap = _simSnapshotDoPlano();
+    if (!snap) return;
+    const sim = _garantirSimulador(state.orcamento);
+    if (!sim) return;
+    sim.cenarios[k] = snap;
+    _simGravar(sim);
+    _renderizarSimuladorCenarios();
+}
+
+// Mês seguinte ao atual como a projeção "Olhar à frente" o enxerga:
+// orçamento de hoje + plano gravado (se houver) + mudanças previstas que já valem nesse mês.
+function _simSnapshotDoMesProjetado() {
+    const orc = state.orcamento;
+    if (!orc) return null;
+    const p = projetarHorizonte(orc, { meses: 1, cenarios: false });
+    const col = p && p.trajetorias && p.trajetorias.atual && p.trajetorias.atual.colunas[0];
+    if (!col) return null;
+    const vivos = new Set();
+    ((orc.rendaDetalhe && orc.rendaDetalhe.fontes) || []).forEach(f => vivos.add(f.id));
+    (orc.categorias || []).forEach(c => vivos.add(c.id));
+    const ref = id => (id && vivos.has(id)) ? id : null;   // linha criada não tem id no orçamento de hoje
+    return {
+        entradas: col.linhasEntradas.map(e => ({ id: _simUid(), refId: ref(e.id), nome: e.nome, valor: e.valor })),
+        saidas: col.linhasSaidas.map(x => ({ id: _simUid(), refId: ref(x.id), nome: x.nome, valor: x.valor, caixa: x.caixa, icone: SIM_ICONE_CAIXA[x.caixa] || SIM_ICONE_CAIXA.base }))
+    };
+}
+
+function _simCopiarDoMesProjetado(k) {
+    if (!_simK(k)) return;
+    const snap = _simSnapshotDoMesProjetado();
+    if (!snap) return;
+    const sim = _garantirSimulador(state.orcamento);
+    if (!sim) return;
+    sim.cenarios[k] = snap;
     _simGravar(sim);
     _renderizarSimuladorCenarios();
 }
@@ -22369,8 +22434,12 @@ function _simRenderCenario(k) {
         return `
             <div class="card" style="padding:20px;text-align:center;">
                 <p style="font-size:0.9rem;color:var(--secondary);line-height:1.5;margin:0 0 14px;">Cenário ${k} está vazio. Copie o atual e edite, ou monte do zero.</p>
-                <button class="btn-primary" style="margin:0 0 8px;" onclick="_simCopiarDoAtual('${k}')">Copiar do atual</button>
-                <button type="button" class="btn-option" style="justify-content:center;margin:0;" onclick="_simAdicionar('${k}','entrada')">Montar do zero</button>
+                
+            <button class="btn-primary" style="margin:0 0 8px;" onclick="_simCopiarDoAtual('${k}')">Copiar do atual</button>
+             <button type="button" class="btn-option" style="justify-content:center;margin:0 0 8px;" onclick="_simCopiarDoMesProjetado('${k}')">Copiar do mês projetado (${_planoMesRotulo(_planoProxMes(new Date()))})</button>
+                ${_simPlanoDoProxMes() ? `<button type="button" class="btn-option" style="justify-content:center;margin:0 0 8px;" onclick="_simCopiarDoPlano('${k}')">Copiar do plano gravado</button>` : ''}
+                
+             <button type="button" class="btn-option" style="justify-content:center;margin:0;" onclick="_simAdicionar('${k}','entrada')">Montar do zero</button>
             </div>`;
     }
     const campo = (item, tipo, idx) => {
@@ -22381,8 +22450,12 @@ function _simRenderCenario(k) {
     };
     let html = `
         <div style="display:flex;gap:8px;margin-bottom:14px;">
-            <button class="btn-sm" style="flex:1;background:var(--purple-light);color:var(--primary);" onclick="_simCopiarDoAtual('${k}')">Recopiar do atual</button>
+                    <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;">
+            <button class="btn-sm" style="flex:1;background:var(--purple-light);color:var(--primary);" onclick="_simCopiarDoAtual('${k}')">Recopiar atual</button>
+            <button class="btn-sm" style="flex:1;background:var(--purple-light);color:var(--primary);" onclick="_simCopiarDoMesProjetado('${k}')">Recopiar projetado</button>
+            ${_simPlanoDoProxMes() ? `<button class="btn-sm" style="flex:1;background:var(--purple-light);color:var(--primary);" onclick="_simCopiarDoPlano('${k}')">Recopiar plano</button>` : ''}
             <button class="btn-sm" style="flex:1;background:var(--danger-soft);color:var(--danger);" onclick="_simLimparCenario('${k}')">Limpar</button>
+        </div>
         </div>
         <div class="sim-extrato-titulo">Entradas</div>`;
     c.entradas.forEach((e, idx) => { html += `<div class="sim-edit-linha">${campo(e, 'entrada', idx)}</div>`; });
@@ -25336,7 +25409,7 @@ function projetarHorizonte(orc, opcoes) {
     const mesBase = _fluxoMesDe(hojeD);
     const n = Math.max(1, Math.min(PROJECAO_MESES_MAX, parseInt(opts.meses, 10) || PROJECAO_MESES_PADRAO));
     const meses = []; for (let i = 1; i <= n; i++) meses.push(_somarMes(mesBase, i));
-    const mudancas = _mudancasLer(orc).slice().sort((a, b) => String(a.mesInicio).localeCompare(String(b.mesInicio)) || String(a.criadoEm || '').localeCompare(String(b.criadoEm || '')));
+    const mudancas = _mudancasLer(orc).filter(m => !opts.soPermanentes || m.duracao === 'sempre').sort((a, b) => String(a.mesInicio).localeCompare(String(b.mesInicio)) || String(a.criadoEm || '').localeCompare(String(b.criadoEm || '')));
     const nivel3 = (orc && (orc.nivel || 1) >= 3);
     const idsBase = new Set(((orc && orc.categorias) || []).map(c => c && c.id));
     const plano = _fluxoPlanoDisponivel(orc, hojeD);
@@ -25399,6 +25472,12 @@ function projetarHorizonte(orc, opcoes) {
             vigentes.forEach(m => {
                 const a = _projecaoResolverRef(clone, { tipo: m.tipo, acao: m.acao, refId: m.refId, nome: m.nome, campos: m.campos || {} });
                 if (a.acao !== 'criar' && !a.refId) return;
+                
+                if (a.acao === 'criar') {   // já existe linha igual (plano gravado, cadastro manual)? não duplica
+    const lista = a.tipo === 'entrada' ? ((clone.rendaDetalhe && clone.rendaDetalhe.fontes) || []) : clone.categorias;
+    const nm = _planoNorm(a.nome || (a.campos && a.campos.nome));
+    if (lista.some(x => x && Number(x.valor) > 0 && _planoNorm(x.nome) === nm && Math.abs(Number(x.valor) - Number(a.campos && a.campos.valor)) < 0.005)) return;
+}
                 // aplica uma a uma para que a ordem valha e ids novos existam para as seguintes
                 clone.planoPlanejado = { mes, alteracoes: [JSON.parse(JSON.stringify(a))], aplicadoEm: null, descartadoEm: null };
                 _planoAplicar(clone, 'projecao');
