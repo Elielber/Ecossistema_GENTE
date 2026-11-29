@@ -1145,6 +1145,11 @@
         <div id="fluxo-caixa-conteudo"></div>
     </div>
 
+    <!-- Projeção de meses (v3.21) -->
+    <div id="screen-projecao" class="screen">
+        <div id="projecao-conteudo"></div>
+    </div>
+
     <!-- TELA 15: Simulador de datas (Nível 3) — tela própria -->
     <div id="screen-simulador" class="screen">
         <div id="simulador-conteudo"></div>
@@ -1480,6 +1485,7 @@ const TITULOS_TELAS = {
     'screen-plano-recuperacao': 'Plano de Recuperação',
     'screen-transferencia': 'Transferir',
     'screen-fluxo-caixa': 'Fluxo de Caixa',
+    'screen-projecao': 'Olhar à frente',
     'screen-simulador': 'Simulador',
     'screen-n0-acolhimento': 'Acolhimento',
     'screen-n4-estrategias': 'Estratégias',
@@ -1527,6 +1533,7 @@ function toggleOcultarValores() {
     else if (tela === 'screen-mapa-mes') renderizarMapaMes();
     else if (tela === 'screen-plano-recuperacao') renderizarPlanoRecuperacao();
     else if (tela === 'screen-fluxo-caixa') renderizarFluxoCaixa();
+    else if (tela === 'screen-projecao') renderizarProjecao();
     else if (tela === 'screen-inventario') renderizarInventario();
 }
 
@@ -18929,6 +18936,7 @@ function renderizarFluxoCaixa() {
         ${htmlLacunas}
         ${htmlSeletorCustodia}
         ${htmlDiaADia || htmlTimeline}
+        <button class="btn-option" style="justify-content: center; margin-top: 12px;" onclick="abrirTelaProjecao()">Olhar os próximos meses</button>
         <button class="btn-option" style="justify-content: center; border-color: var(--secondary); margin-top: 12px;" onclick="voltarParaOrcamento()">
             Voltar
         </button>
@@ -21420,6 +21428,7 @@ function _simTabsHtml() {
         <div class="sim-abas sim-tabs-top">
             <button type="button" class="sim-aba${_simModoAtivo === 'datas' ? ' ativa' : ''}" onclick="_simSetModo('datas')">📅 Datas</button>
             <button type="button" class="sim-aba${_simModoAtivo === 'cenarios' ? ' ativa' : ''}" onclick="_simSetModo('cenarios')">✏️ Cenários</button>
+            <button type="button" class="sim-aba${_simModoAtivo === 'projecao' ? ' ativa' : ''}" onclick="abrirTelaProjecao()">📊 Meses</button>
         </div>`;
 }
 
@@ -21944,7 +21953,8 @@ function _fluxoHtmlAbas(orc) {
     const sel = a => (fluxoAba === a ? ' selecionado' : '');
     return `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
         <div class="chip${sel('proximos')}" onclick="fluxoAbaIr('proximos')">Próximos 30 dias</div>
-        <div class="chip${sel('plano')}" onclick="fluxoAbaIr('plano')">Plano de ${PLANO_MESES_NOMES[parseInt(p.mes.slice(5, 7), 10) - 1]}</div>
+        <div class="chip${sel('plano')}" onclick="fluxoAbaIr('plano')">Plano ${PLANO_MESES_NOMES[parseInt(p.mes.slice(5, 7), 10) - 1]}</div>
+        <div class="chip${sel('projecao')}" onclick="abrirTelaProjecao()">Meses</div>
     </div>`;
 }
 
@@ -25144,6 +25154,529 @@ function projetarMes(orc, mes, opcoes) {
         },
         eventosAplicados: aplicados
     };
+}
+
+
+// ===== Projeção de meses (v3.21 · etapa 1) =====
+// Um só motor: cada mês projetado é o orçamento vivo (ou um cenário do Simulador) + só as MUDANÇAS que o usuário declarou
+// com mês de início. O que não foi declarado repete. Nada é gravado: tudo roda em cópias do orçamento.
+// orcamento.mudancasPrevistas: [{ id, tipo:'entrada'|'saida', acao:'alterar'|'criar'|'encerrar', refId, nome, campos,
+//   mesInicio:'YYYY-MM', duracao:'sempre'|'meses'|'unica', meses:n, criadoEm }]
+const MUDANCA_DURACOES = ['sempre', 'meses', 'unica', 'anual'];
+// Zonas de incerteza por mês projetado (só rótulo; nenhum número inventado): 1-3 firme, 4-6 média, 7-12 alta.
+function _projIncerteza(k) { return k <= 3 ? 'baixa' : (k <= 6 ? 'media' : 'alta'); }
+const PROJECAO_MESES_PADRAO = 3;
+const PROJECAO_MESES_MAX = 12;
+
+function _somarMes(mes, n) {
+    const m = /^(\d{4})-(\d{2})$/.exec(String(mes || ''));
+    if (!m) return null;
+    const i = Number(m[1]) * 12 + (Number(m[2]) - 1) + n;
+    return Math.floor(i / 12) + '-' + String((i % 12) + 1).padStart(2, '0');
+}
+
+function _mudancasLer(orc) {
+    return (orc && Array.isArray(orc.mudancasPrevistas) ? orc.mudancasPrevistas : []).filter(m => m && typeof m === 'object' && m.mesInicio);
+}
+
+/** A mudança vale neste mês? (início, duração, e fim das parcelas de uma linha criada) */
+function _mudancaVigente(m, mes) {
+    const d = _diffMeses(m && m.mesInicio, mes);
+    if (d === null || d < 0) return false;
+    if (m.acao === 'criar' && m.campos && Number(m.campos.parcelasTotais) > 0 && d >= Number(m.campos.parcelasTotais)) return false;
+    if (m.duracao === 'unica') return d === 0;
+    if (m.duracao === 'anual') return d % 12 === 0;
+    if (m.duracao === 'meses') return d < (Number(m.meses) || 0);
+    return true;
+}
+
+/**
+ * Valida o formulário de "Mudanças previstas". modelo: alterar_saida|alterar_entrada|criar_saida|criar_entrada|encerrar_saida|encerrar_entrada.
+ * dados: { modelo, refId, mesInicio, duracao, meses, ...campos do plano }. Devolve { ok, mudanca } ou { ok:false, erro }.
+ */
+function _mudancaValidar(orc, dados, mesHoje) {
+    const d = dados || {};
+    const err = m => ({ ok: false, erro: m });
+    const modelo = String(d.modelo || '');
+    const mm = /^(alterar|criar|encerrar)_(entrada|saida)$/.exec(modelo);
+    if (!mm) return err('Escolha o que vai mudar.');
+    const acao = mm[1], tipo = mm[2];
+    const minimo = _somarMes(mesHoje || _mesAtualYYYYMM(), 1);
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(d.mesInicio || ''))) return err('Escolha o mês em que a mudança começa.');
+    if (String(d.mesInicio) < minimo) return err('A mudança precisa começar a partir de ' + _planoMesRotulo(minimo) + '.');
+    const duracao = d.duracao || 'sempre';
+    if (!MUDANCA_DURACOES.includes(duracao)) return err('Escolha por quanto tempo vale.');
+    let meses = null;
+    if (duracao === 'meses') {
+        meses = Number(d.meses);
+        if (!(Number.isInteger(meses) && meses >= 1 && meses <= 60)) return err('Quantos meses: informe um número inteiro de 1 a 60.');
+    }
+    if (acao === 'encerrar' && (duracao === 'unica' || duracao === 'anual')) return err('Encerrar vale daqui para frente; para um mês só, use "alterar" com valor menor.');
+    let refId = null, nome = String(d.nome || '').trim(), campos = {};
+    if (acao !== 'criar') {
+        refId = d.refId || null;
+        const lista = tipo === 'entrada' ? ((orc && orc.rendaDetalhe && orc.rendaDetalhe.fontes) || []) : ((orc && orc.categorias) || []);
+        const ref = lista.find(x => x && x.id === refId);
+        if (!ref) return err(tipo === 'entrada' ? 'Escolha qual renda muda.' : 'Escolha qual gasto muda.');
+        nome = nome || ref.nome || '';
+        if (acao === 'encerrar') { nome = ref.nome || nome; }
+    }
+    if (acao !== 'encerrar') {
+        const r = _planoValidarCampos(modelo, d);
+        if (!r.ok) return err(r.erro);
+        campos = r.campos;
+        if (acao === 'criar') nome = campos.nome;
+    }
+    return { ok: true, mudanca: { id: d.id || ('mud_' + Date.now() + '_' + Math.floor(Math.random() * 1000)), tipo, acao, refId, nome, campos, mesInicio: String(d.mesInicio), duracao, meses, criadoEm: d.criadoEm || new Date().toISOString() } };
+}
+
+function _mudancaAdicionar(orc, dados, mesHoje) {
+    const r = _mudancaValidar(orc, dados, mesHoje);
+    if (!r.ok) return r;
+    if (!Array.isArray(orc.mudancasPrevistas)) orc.mudancasPrevistas = [];
+    orc.mudancasPrevistas.push(r.mudanca);
+    return r;
+}
+
+function _mudancaRemover(orc, id) {
+    if (!orc || !Array.isArray(orc.mudancasPrevistas)) return false;
+    const n = orc.mudancasPrevistas.length;
+    orc.mudancasPrevistas = orc.mudancasPrevistas.filter(m => m && m.id !== id);
+    return orc.mudancasPrevistas.length < n;
+}
+
+/** Texto curto de uma mudança ("Salário passa a R$ 5.000,00 a partir de março de 2027, para sempre"). */
+function _mudancaDescrever(m) {
+    const fmt = formatarMoeda;
+    const c = m.campos || {};
+    const quando = _planoMesRotulo(m.mesInicio);
+    const dur = m.duracao === 'unica' ? ', só nesse mês' : (m.duracao === 'anual' ? ', todo ano' : m.duracao === 'meses' ? ', por ' + m.meses + (m.meses === 1 ? ' mês' : ' meses') : '');
+    if (m.acao === 'encerrar') return (m.nome || (m.tipo === 'entrada' ? 'Renda' : 'Gasto')) + ' acaba a partir de ' + quando;
+    if (m.acao === 'criar') return (m.tipo === 'entrada' ? 'Entra a renda ' : 'Entra o gasto ') + (m.nome || '') + ' de ' + fmt(c.valor) + ' a partir de ' + quando + dur;
+    return (m.nome || '') + ' passa a ' + fmt(c.valor) + ' a partir de ' + quando + dur;
+}
+
+function _projecaoClone(orc) {
+    return {
+        categorias: JSON.parse(JSON.stringify((orc && orc.categorias) || [])),
+        rendaDetalhe: JSON.parse(JSON.stringify((orc && orc.rendaDetalhe) || { fontes: [] })),
+        nivel: orc && orc.nivel
+    };
+}
+
+/** Alterações de um cenário do Simulador, no mesmo formato do plano gravado. */
+function _projecaoAlteracoesDoCenario(orc, k) {
+    return _planoDiffCenario(orc, k).map(it => {
+        if (it.acao === 'encerrar') return { tipo: it.tipo, acao: 'encerrar', refId: it.refId, nome: it.nome, campos: {} };
+        if (it.acao === 'alterar') return { tipo: it.tipo, acao: 'alterar', refId: it.refId, nome: it.nome, campos: { nome: it.nome, valor: it.valor } };
+        const campos = it.tipo === 'entrada'
+            ? { nome: it.nome, valor: it.valor, frequencia: 'mensal', diaRecebimento: null, natureza: null, custodiaPadraoId: null }
+            : { nome: it.nome, valor: it.valor, caixa: it.caixa || 'base', tipo: 'consumo', vencimento: null, custodiaPadraoId: null };
+        return { tipo: it.tipo, acao: 'criar', refId: null, nome: it.nome, campos };
+    });
+}
+
+/** Troca refId que sumiu (linha de cenário recriada com outro id) pelo id da linha de mesmo nome. */
+function _projecaoResolverRef(clone, a) {
+    if (a.acao === 'criar') return a;
+    const lista = a.tipo === 'entrada' ? ((clone.rendaDetalhe && clone.rendaDetalhe.fontes) || []) : (clone.categorias || []);
+    if (a.refId && lista.some(x => x.id === a.refId)) return a;
+    const cand = lista.filter(x => _planoNorm(x.nome) === _planoNorm(a.nome));
+    return Object.assign({}, a, { refId: cand.length === 1 ? cand[0].id : null });
+}
+
+function _projecaoTotais(clone) {
+    const fontes = (clone.rendaDetalhe && clone.rendaDetalhe.fontes) || [];
+    let entradas = 0, saidas = 0;
+    const porCaixa = { base: 0, vida: 0, futuro: 0 };
+    const linhasEntradas = [], linhasSaidas = [];
+    fontes.forEach(f => { if (f && Number(f.valor) > 0) { entradas += Number(f.valor); linhasEntradas.push({ id: f.id || null, nome: f.nome || 'Renda', valor: Number(f.valor) }); } });
+    clone.categorias.forEach(c => {
+        if (!c || !(Number(c.valor) > 0) || _categoriaParcelasQuitada(c)) return;
+        saidas += Number(c.valor);
+        linhasSaidas.push({ id: c.id || null, nome: c.nome || 'Gasto', valor: Number(c.valor), caixa: ['base', 'vida', 'futuro'].includes(c.caixa) ? c.caixa : 'base' });
+        const k = ['base', 'vida', 'futuro'].includes(c.caixa) ? c.caixa : 'base';
+        porCaixa[k] += Number(c.valor);
+    });
+    return { entradas, saidas, folego: entradas - saidas, porCaixa, linhasEntradas, linhasSaidas };
+}
+
+/** Mês mais apertado (menor fôlego), primeiro mês negativo e menor saldo de uma trajetória. Descreve; não recomenda. */
+function _projResumo(colunas, temSaldo) {
+    let apertado = null, negativo = null, minSaldo = null;
+    colunas.forEach(c => {
+        if (!apertado || c.folego < apertado.folego) apertado = { mes: c.mes, k: c.k, folego: c.folego };
+        if (negativo === null && c.folego < 0) negativo = c.mes;
+        if (temSaldo && typeof c.saldoFim === 'number' && (!minSaldo || c.saldoFim < minSaldo.valor)) minSaldo = { mes: c.mes, valor: c.saldoFim };
+    });
+    return { apertado, primeiroNegativo: negativo, saldoMinimo: minSaldo };
+}
+
+/** Horizontes da tela: 3 sempre; 6 e 12 só depois de usar o de 3 (ou se o usuário liberar). */
+const PROJECAO_HORIZONTES = [3, 6, 12];
+function _projConfigLer(orc) {
+    const c = (orc && orc.configProjecao && typeof orc.configProjecao === 'object') ? orc.configProjecao : {};
+    return { horizonte: PROJECAO_HORIZONTES.includes(c.horizonte) ? c.horizonte : 3, liberado: !!c.liberado, vistoEm3: !!c.vistoEm3 };
+}
+function _projHorizontePermitido(orc, h) { return h === 3 || _projConfigLer(orc).liberado; }
+function _projConfigGravar(orc, parc) {
+    if (!orc) return;
+    const atual = _projConfigLer(orc);
+    const novo = Object.assign({}, atual, parc || {});
+    if (!_projHorizontePermitido({ configProjecao: novo }, novo.horizonte)) novo.horizonte = 3;
+    orc.configProjecao = novo;
+}
+
+/**
+ * Projeta N meses (a partir do seguinte ao corrente) encadeando mês a mês.
+ * opcoes: { meses, hoje (Date, para teste), cenarios (default true) }.
+ * Devolve { mesBase, meses[], hoje:{...}, trajetorias:{atual, A?, B?}, fimParcelas[], lacunas[], saldoInicial }.
+ * Não grava nada e não toca o orçamento vivo.
+ */
+function projetarHorizonte(orc, opcoes) {
+    const opts = opcoes || {};
+    const hojeD = (opts.hoje instanceof Date) ? new Date(opts.hoje) : new Date();
+    hojeD.setHours(0, 0, 0, 0);
+    const mesBase = _fluxoMesDe(hojeD);
+    const n = Math.max(1, Math.min(PROJECAO_MESES_MAX, parseInt(opts.meses, 10) || PROJECAO_MESES_PADRAO));
+    const meses = []; for (let i = 1; i <= n; i++) meses.push(_somarMes(mesBase, i));
+    const mudancas = _mudancasLer(orc).slice().sort((a, b) => String(a.mesInicio).localeCompare(String(b.mesInicio)) || String(a.criadoEm || '').localeCompare(String(b.criadoEm || '')));
+    const nivel3 = (orc && (orc.nivel || 1) >= 3);
+    const idsBase = new Set(((orc && orc.categorias) || []).map(c => c && c.id));
+    const plano = _fluxoPlanoDisponivel(orc, hojeD);
+
+    // saldo de partida: saldo de hoje evoluído até o fim do mês corrente (motor do Fluxo)
+    let saldoInicial = null;
+    try { const fim = nivel3 ? _fluxoFimDoMesCorrente(orc, hojeD) : null; if (fim && typeof fim.saldoFinal === 'number' && isFinite(fim.saldoFinal)) saldoInicial = fim.saldoFinal; } catch (_) { saldoInicial = null; }
+
+    const cen = (opts.cenarios === false || !nivel3) ? {} : { A: _projecaoAlteracoesDoCenario(orc, 'A'), B: _projecaoAlteracoesDoCenario(orc, 'B') };
+    const chaves = ['atual'].concat(['A', 'B'].filter(k => cen[k] && cen[k].length));
+    const fimParcelas = [];
+    const trajetorias = {};
+
+    const mesAtualCats = {};
+    ((orc && orc.categorias) || []).forEach(c => { if (c) mesAtualCats[c.id] = c; });
+
+    chaves.forEach(chave => {
+        const colunas = [];
+        let saldo = saldoInicial;
+        meses.forEach((mes, idx) => {
+            const k = idx + 1;
+            const clone = _projecaoClone(orc);
+            const aplicadas = [];
+            // 1) base da trajetória: plano gravado (atual) ou cenário (A/B)
+            const base = chave === 'atual'
+                ? ((plano && mes >= plano.mes) ? plano.alteracoes : [])
+                : cen[chave];
+            const novosAntes = new Set(clone.categorias.map(c => c.id));
+            if (base.length) {
+                clone.planoPlanejado = { mes, alteracoes: JSON.parse(JSON.stringify(base)), aplicadoEm: null, descartadoEm: null };
+                _planoAplicar(clone, 'projecao');
+                delete clone.planoPlanejado;
+            }
+            // linhas criadas pelo plano/cenário com parcelas: valem só pelas N parcelas contadas do primeiro mês projetado
+            clone.categorias.forEach(c => {
+                if (!novosAntes.has(c.id) && Number(c.parcelasTotais) > 0) {
+                    const inicioBase = chave === 'atual' && plano ? plano.mes : meses[0];
+                    const dd = _diffMeses(inicioBase, mes);
+                    if (dd !== null && dd >= Number(c.parcelasTotais)) c.valor = 0;
+                }
+            });
+            // 2) fim das parcelas das linhas que já existem
+            clone.categorias.forEach(c => {
+                if (!idsBase.has(c.id) || c.caixa !== 'futuro') return;
+                const orig = mesAtualCats[c.id];
+                const tot = Number(orig && orig.parcelasTotais) || 0;
+                if (!(tot > 0)) return;
+                const r = Math.max(0, tot - (Number(orig.parcelasPagas) || 0));
+                const depois = (orig.pagamentoConfirmadoMes === mesBase) ? r : Math.max(0, r - 1);
+                if (k > depois) {
+                    if (chave === 'atual' && k === depois + 1 && Number(orig.valor) > 0) {
+                        fimParcelas.push({ id: orig.id, nome: orig.nome, valor: Number(orig.valor), ultimoMes: _somarMes(mesBase, depois), liberaAPartirDe: mes });
+                    }
+                    c.valor = 0;
+                }
+            });
+            // 3) mudanças declaradas, em ordem; a mais recente vence
+            const vigentes = mudancas.filter(m => _mudancaVigente(m, mes));
+            const alts = [];
+            vigentes.forEach(m => {
+                const a = _projecaoResolverRef(clone, { tipo: m.tipo, acao: m.acao, refId: m.refId, nome: m.nome, campos: m.campos || {} });
+                if (a.acao !== 'criar' && !a.refId) return;
+                // aplica uma a uma para que a ordem valha e ids novos existam para as seguintes
+                clone.planoPlanejado = { mes, alteracoes: [JSON.parse(JSON.stringify(a))], aplicadoEm: null, descartadoEm: null };
+                _planoAplicar(clone, 'projecao');
+                delete clone.planoPlanejado;
+                alts.push(m.id);
+            });
+            aplicadas.push.apply(aplicadas, alts);
+            const t = _projecaoTotais(clone);
+            if (saldo !== null) saldo += t.folego;
+            const vivo = {};
+            (((orc && orc.rendaDetalhe && orc.rendaDetalhe.fontes) || []).concat((orc && orc.categorias) || [])).forEach(x => { if (x && x.id) vivo[x.id] = Number(x.valor) || 0; });
+            const marca = l => Object.assign({}, l, { mudou: !(l.id && Object.prototype.hasOwnProperty.call(vivo, l.id)) || Math.abs(vivo[l.id] - l.valor) > 0.005 });
+            colunas.push({ mes, k, incerteza: _projIncerteza(k), entradas: t.entradas, saidas: t.saidas, folego: t.folego, porCaixa: t.porCaixa, saldoFim: saldo, saldoAnterior: (k === 1 ? saldoInicial : colunas[k - 2].saldoFim), linhasEntradas: t.linhasEntradas.map(marca), linhasSaidas: t.linhasSaidas.map(marca), mudancas: aplicadas });
+        });
+        trajetorias[chave] = { chave, colunas, resumo: _projResumo(colunas, saldoInicial !== null) };
+    });
+
+    const agora = _projecaoTotais(_projecaoClone(orc));
+    const lacunas = [];
+    lacunas.push('Só entra na conta o que você declarou: o resto repete o orçamento de hoje.');
+    if (saldoInicial === null) lacunas.push('Sem saldo projetado: ele aparece com carteiras cadastradas e a partir do nível 3.');
+    else lacunas.push('O saldo soma o fôlego planejado de cada mês; não simula o dia a dia nem a cobrança do cartão.');
+    if (n > 3) lacunas.push('Meses 4 a 6: incerteza média. ' + (n > 6 ? 'Meses 7 a 12: incerteza alta. ' : '') + 'Isto é o que está declarado, não uma previsão: quanto mais longe, mais coisa pode mudar.');
+    if (!mudancas.length) lacunas.push('Nenhuma mudança declarada ainda: a projeção é igual ao orçamento atual.');
+    return { mesBase, meses, hoje: { entradas: agora.entradas, saidas: agora.saidas, folego: agora.folego, porCaixa: agora.porCaixa }, trajetorias, fimParcelas, lacunas, saldoInicial, usouPlanoGravado: !!plano };
+}
+
+
+// ===== Tela Projeção (v3.21) =====
+let projForm = null;   // formulário "Declarar mudança" aberto (ou null)
+let projMsg = '';
+
+function abrirTelaProjecao() {
+    projForm = null; projMsg = ''; projSel = null; projDet = false;
+    goToScreen('screen-projecao');
+    renderizarProjecao();
+}
+
+function _projMoeda(v) { return (typeof v === 'number' && isFinite(v)) ? formatarMoeda(v) : '—'; }
+function _projMesCurto(mes) {
+    const m = /^(\d{4})-(\d{2})$/.exec(String(mes));
+    return m ? PLANO_MESES_NOMES[parseInt(m[2], 10) - 1].slice(0, 3) + '/' + m[1].slice(2) : String(mes);
+}
+
+function _projMudancasHtml(orc) {
+    const lista = _mudancasLer(orc).slice().sort((a, b) => String(a.mesInicio).localeCompare(String(b.mesInicio)));
+    if (!lista.length) return '<p style="color:var(--secondary);font-size:0.9rem;">Nada declarado. Conte quando a renda ou um gasto vai subir, descer, entrar ou acabar.</p>';
+    return lista.map(m => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border,#ddd);">
+        <span style="font-size:0.9rem;">${_escHtmlObs(_mudancaDescrever(m))}</span>
+        <button type="button" class="chip" onclick="projRemoverMudanca('${_escHtmlObs(m.id)}')">Remover</button></div>`).join('');
+}
+
+function _projFormHtml(orc) {
+    const f = projForm;
+    if (!f) return `<button class="btn-option" style="justify-content:center;margin-top:10px;" onclick="projAbrirForm()">+ Declarar uma mudança</button>`;
+    const sel = (id, opts, val, onch) => `<select id="${id}" ${onch ? `onchange="${onch}"` : ''} style="width:100%;padding:10px;margin:4px 0 10px;">${opts.map(o => `<option value="${_escHtmlObs(o[0])}"${String(o[0]) === String(val) ? ' selected' : ''}>${_escHtmlObs(o[1])}</option>`).join('')}</select>`;
+    const inp = (id, tipo, ph, val) => `<input id="${id}" type="${tipo}" ${tipo === 'number' ? 'inputmode="decimal" step="0.01" min="0"' : ''} placeholder="${ph}" value="${_escHtmlObs(val == null ? '' : val)}" style="width:100%;padding:10px;margin:4px 0 10px;box-sizing:border-box;">`;
+    const modelos = [['alterar_entrada', 'A renda sobe ou desce'], ['criar_entrada', 'Entra uma renda nova'], ['encerrar_entrada', 'Uma renda acaba'],
+        ['alterar_saida', 'Um gasto sobe ou desce'], ['criar_saida', 'Entra um gasto novo'], ['encerrar_saida', 'Um gasto acaba']];
+    const [acao, tipo] = f.modelo.split('_');
+    const base = [];
+    const fontes = (orc.rendaDetalhe && orc.rendaDetalhe.fontes) || [];
+    const cats = orc.categorias || [];
+    let h = `<div style="background:var(--card-bg,#f6f6f6);border-radius:12px;padding:14px;margin-top:10px;">
+        <label style="font-size:0.85rem;color:var(--secondary);">O que muda</label>${sel('proj-modelo', modelos, f.modelo, "projFormCampo('modelo',this.value)")}`;
+    if (acao !== 'criar') {
+        const lista = (tipo === 'entrada' ? fontes : cats.filter(c => c && !_categoriaParcelasQuitada(c))).map(x => [x.id, x.nome + ' (' + formatarMoeda(x.valor) + ')']);
+        h += `<label style="font-size:0.85rem;color:var(--secondary);">${tipo === 'entrada' ? 'Qual renda' : 'Qual gasto'}</label>${sel('proj-ref', [['', 'Escolha…']].concat(lista), f.refId, "projFormCampo('refId',this.value)")}`;
+    } else {
+        h += `<label style="font-size:0.85rem;color:var(--secondary);">Nome</label>${inp('proj-nome', 'text', tipo === 'entrada' ? 'Ex.: freelance' : 'Ex.: curso', f.nome)}`;
+    }
+    if (acao !== 'encerrar') h += `<label style="font-size:0.85rem;color:var(--secondary);">${acao === 'alterar' ? 'Novo valor por mês (R$)' : 'Valor por mês (R$)'}</label>${inp('proj-valor', 'number', '0,00', f.valor)}`;
+    if (modelo_criarSaida(f)) {
+        h += `<label style="font-size:0.85rem;color:var(--secondary);">Envelope</label>${sel('proj-caixa', [['base', 'Base'], ['vida', 'Vida'], ['futuro', 'Futuro (dívida parcelada)']], f.caixa || 'base', "projFormCampo('caixa',this.value)")}`;
+        if ((f.caixa || 'base') === 'futuro') h += `<label style="font-size:0.85rem;color:var(--secondary);">Número de parcelas</label>${inp('proj-parcelas', 'number', 'Ex.: 12', f.parcelas)}<label style="font-size:0.85rem;color:var(--secondary);">Dia do vencimento</label>${inp('proj-dia', 'number', '1 a 31', f.dia)}`;
+    }
+    if (acao === 'criar' && tipo === 'entrada') h += `<label style="font-size:0.85rem;color:var(--secondary);">Como cai</label>${sel('proj-freq', [['mensal', 'Mensal'], ['quinzenal', 'Quinzenal'], ['semanal', 'Semanal'], ['imprevisivel', 'Imprevisível']], f.frequencia || 'mensal', "projFormCampo('frequencia',this.value)")}`;
+    const meses = []; const mb = _mesAtualYYYYMM();
+    for (let i = 1; i <= 12; i++) { const m = _somarMes(mb, i); meses.push([m, _planoMesRotulo(m)]); }
+    h += `<label style="font-size:0.85rem;color:var(--secondary);">A partir de</label>${sel('proj-mes', meses, f.mesInicio || meses[0][0], "projFormCampo('mesInicio',this.value)")}`;
+    if (acao !== 'encerrar') {
+        h += `<label style="font-size:0.85rem;color:var(--secondary);">Por quanto tempo</label>${sel('proj-dur', [['sempre', 'Para sempre'], ['meses', 'Por alguns meses'], ['anual', 'Todo ano (13º, IPVA…)'], ['unica', 'Só nesse mês']], f.duracao || 'sempre', "projFormCampo('duracao',this.value)")}`;
+        if ((f.duracao || 'sempre') === 'meses') h += `<label style="font-size:0.85rem;color:var(--secondary);">Quantos meses</label>${inp('proj-meses', 'number', 'Ex.: 3', f.meses)}`;
+    }
+    if (projMsg) h += `<p style="color:var(--danger,#c0392b);font-size:0.9rem;">${_escHtmlObs(projMsg)}</p>`;
+    h += `<div style="display:flex;gap:8px;"><button class="btn-option" style="justify-content:center;flex:1;" onclick="projSalvarMudanca()">Salvar</button><button class="btn-option" style="justify-content:center;flex:1;border-color:var(--secondary);" onclick="projFecharForm()">Cancelar</button></div></div>`;
+    return h;
+}
+function modelo_criarSaida(f) { return f.modelo === 'criar_saida'; }
+
+let projSel = null; // índice do mês tocado no gráfico
+let projDet = false; // lista completa do mês aberta
+
+function _projGraficoHtml(p) {
+    const cols = p.trajetorias.atual.colunas, n = cols.length;
+    const temSaldo = p.saldoInicial !== null;
+    const W = 360, ml = 8, mr = 8, iw = W - ml - mr, bw = iw / n;
+    const hF = 90, hS = temSaldo ? 90 : 0, top = 18, gap = 22, H = top + hF + (temSaldo ? gap + hS : 0) + 22;
+    const x = i => ml + bw * i + bw / 2;
+    const esc = (vals, h0, t0) => {
+        let min = Math.min(0, ...vals), max = Math.max(0, ...vals);
+        if (max === min) max = min + 1;
+        return v => t0 + h0 * (1 - (v - min) / (max - min));
+    };
+    const yF = esc(cols.map(c => c.folego), hF, top);
+    const tS = top + hF + gap;
+    const yS = temSaldo ? esc(cols.map(c => c.saldoFim), hS, tS) : null;
+    const zonas = [{ de: 4, ate: 6, rot: 'incerteza média', cor: '#f5a623' }, { de: 7, ate: 12, rot: 'incerteza alta', cor: '#d9534f' }];
+    let g = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Fôlego do mês e saldo no fim do mês nos próximos ${n} meses. Toque em um mês para ver os números." style="max-width:560px;display:block;margin:6px auto;touch-action:manipulation;">`;
+    zonas.forEach(z => {
+        if (z.de > n) return;
+        const a = Math.min(z.ate, n), x0 = ml + bw * (z.de - 1), w0 = bw * (a - z.de + 1);
+        g += `<rect x="${x0}" y="${top}" width="${w0}" height="${H - top - 22}" fill="${z.cor}" opacity="0.13"/>`;
+        g += `<text x="${x0 + w0 / 2}" y="10" text-anchor="middle" font-size="9" fill="currentColor" opacity="0.75">${z.rot}</text>`;
+    });
+    g += `<text x="${ml}" y="${top + 9}" font-size="8" fill="currentColor" opacity="0.7">Fôlego do mês</text>`;
+    g += `<line x1="${ml}" x2="${W - mr}" y1="${yF(0)}" y2="${yF(0)}" stroke="currentColor" stroke-width="0.7" opacity="0.5"/>`;
+    cols.forEach((c, i) => {
+        const y0 = yF(0), yv = yF(c.folego), neg = c.folego < 0, sel = projSel === i;
+        g += `<rect x="${x(i) - bw * 0.3}" y="${Math.min(y0, yv)}" width="${bw * 0.6}" height="${Math.max(1.5, Math.abs(yv - y0))}" fill="${neg ? '#d9534f' : 'var(--primary,#6c3fd1)'}" opacity="${sel ? 1 : 0.8}"${sel ? ' stroke="currentColor" stroke-width="1.4"' : ''}/>`;
+    });
+    if (temSaldo) {
+        g += `<text x="${ml}" y="${tS + 9}" font-size="8" fill="currentColor" opacity="0.7">Saldo no fim do mês</text>`;
+        g += `<line x1="${ml}" x2="${W - mr}" y1="${yS(0)}" y2="${yS(0)}" stroke="currentColor" stroke-width="0.7" opacity="0.5"/>`;
+        g += `<polyline points="${cols.map((c, i) => x(i) + ',' + yS(c.saldoFim)).join(' ')}" fill="none" stroke="currentColor" stroke-width="1.8"/>`;
+        cols.forEach((c, i) => { g += `<circle cx="${x(i)}" cy="${yS(c.saldoFim)}" r="${projSel === i ? 4 : 2.4}" fill="${c.saldoFim < 0 ? '#d9534f' : 'currentColor'}"/>`; });
+    }
+    cols.forEach((c, i) => {
+        if (n <= 6 || i % 2 === 0 || projSel === i) g += `<text x="${x(i)}" y="${H - 8}" text-anchor="middle" font-size="8" fill="currentColor" opacity="0.8"${projSel === i ? ' font-weight="700"' : ''}>${_projMesCurto(c.mes)}</text>`;
+        g += `<rect x="${ml + bw * i}" y="${top}" width="${bw}" height="${H - top}" fill="transparent" style="cursor:pointer" onclick="projSelecionar(${i})"><title>${_projMesCurto(c.mes)}</title></rect>`;
+    });
+    return g + '</svg>';
+}
+
+function _projListaMesHtml(p, c) {
+    const lin = (nome, v, mudou, neg) => `<div style="display:flex;justify-content:space-between;gap:8px;padding:2px 0;"><span>${_escHtmlObs(nome)}${mudou ? ' <span style="font-size:0.7rem;color:var(--primary);">• muda</span>' : ''}</span><span${neg ? ' style="color:#d9534f;"' : ''}>${_projMoeda(v)}</span></div>`;
+    const tit = t => `<div style="font-weight:700;margin:10px 0 2px;font-size:0.85rem;text-transform:uppercase;color:var(--secondary);">${t}</div>`;
+    const tot = (r, v) => `<div style="display:flex;justify-content:space-between;border-top:1px solid rgba(128,128,128,0.35);margin-top:2px;padding-top:2px;font-weight:700;"><span>${r}</span><span>${_projMoeda(v)}</span></div>`;
+    const caixaRot = { base: 'Base', vida: 'Vida', futuro: 'Futuro' };
+    let h = '';
+    if (p.saldoInicial !== null) h += tit('Ponto de partida') + lin('Saldo do mês anterior', c.saldoAnterior);
+    h += tit('Entradas') + c.linhasEntradas.map(l => lin(l.nome, l.valor, l.mudou)).join('') + tot('Total de entradas', c.entradas);
+    h += tit('Saídas');
+    ['base', 'vida', 'futuro'].forEach(k => {
+        const ls = c.linhasSaidas.filter(l => l.caixa === k);
+        if (!ls.length) return;
+        h += `<div style="font-size:0.75rem;color:var(--secondary);margin-top:4px;">${caixaRot[k]}</div>` + ls.map(l => lin(l.nome, l.valor, l.mudou)).join('');
+    });
+    h += tot('Total de saídas', c.saidas);
+    h += tit('Resultado') + lin('Fôlego do mês', c.folego, false, c.folego < 0);
+    if (p.saldoInicial !== null) h += lin('Saldo no fim do mês', c.saldoFim, false, c.saldoFim < 0);
+    h += '<p style="font-size:0.78rem;color:var(--secondary);margin:8px 0 0;">Faltou alguma renda ou gasto, ou algum valor vai mudar? Declare em “Mudanças previstas”. “• muda” marca o que difere do orçamento de hoje.</p>';
+    return `<div style="margin-top:8px;font-size:0.88rem;">${h}</div>`;
+}
+
+function _projDetalheHtml(p) {
+    const cols = p.trajetorias.atual.colunas;
+    if (projSel === null || !cols[projSel]) return '<p style="font-size:0.85rem;color:var(--secondary);text-align:center;margin:4px 0 0;">Toque em um mês para ver os números.</p>';
+    const c = cols[projSel];
+    const nota = [];
+    p.fimParcelas.forEach(f => { if (f.liberaAPartirDe === c.mes) nota.push('✅ ' + f.nome + ' terminou: libera ' + formatarMoeda(f.valor) + ' por mês'); });
+    _mudancasLer(state.orcamento).forEach(m => { if (_mudancaVigente(m, c.mes) && _diffMeses(m.mesInicio, c.mes) === 0) nota.push('↳ ' + _mudancaDescrever(m)); });
+    const linha = (r, v, neg) => `<div style="display:flex;justify-content:space-between;"><span style="color:var(--secondary);">${r}</span><strong${neg ? ' style="color:#d9534f;"' : ''}>${v}</strong></div>`;
+    return `<div style="background:var(--card-bg,rgba(128,128,128,0.08));border-radius:12px;padding:10px 14px;margin-top:6px;font-size:0.9rem;">
+        <div style="font-weight:700;margin-bottom:4px;">${_planoMesRotulo(c.mes)}</div>
+        ${linha('Fôlego do mês', _projMoeda(c.folego), c.folego < 0)}
+        ${p.saldoInicial !== null ? linha('Saldo no fim do mês', _projMoeda(c.saldoFim), c.saldoFim < 0) : ''}
+        ${linha('Entradas', _projMoeda(c.entradas))}
+        ${linha('Saídas', _projMoeda(c.saidas))}
+        ${nota.map(t => `<div style="font-size:0.8rem;color:var(--secondary);margin-top:4px;">${_escHtmlObs(t)}</div>`).join('')}
+        <button type="button" class="chip" style="margin-top:8px;" onclick="projAlternarDetalhe()">${projDet ? 'Esconder a lista' : 'Ver todas as entradas e saídas'}</button>
+        ${projDet ? _projListaMesHtml(p, c) : ''}</div>`;
+}
+
+function _projChipsHtml(orc, h) {
+    const cfg = _projConfigLer(orc);
+    const chip = x => {
+        const ok = _projHorizontePermitido(orc, x);
+        return `<div class="chip${h === x ? ' selecionado' : ''}"${ok ? ` onclick="projSetHorizonte(${x})"` : ' style="opacity:0.5;"'}>${x} meses${ok ? '' : ' 🔒'}</div>`;
+    };
+    let html = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">${PROJECAO_HORIZONTES.map(chip).join('')}</div>`;
+    if (!cfg.liberado) html += `<p style="font-size:0.85rem;color:var(--secondary);margin:0 0 10px;">Os horizontes de 6 e 12 meses liberam depois que você usar o de 3. ${cfg.vistoEm3 ? '<a href="#" onclick="projLiberar();return false;">Liberar agora</a>' : ''}</p>`;
+    return html;
+}
+
+function renderizarProjecao() {
+    const el = document.getElementById('projecao-conteudo');
+    if (!el) return;
+    const orc = state.orcamento;
+    if (!orc) { el.innerHTML = '<p style="color:var(--secondary);">Inicie a jornada primeiro.</p>'; return; }
+    const cfg0 = _projConfigLer(orc);
+    const h = _projHorizontePermitido(orc, cfg0.horizonte) ? cfg0.horizonte : 3;
+    // usar o horizonte de 3 meses libera 6 e 12 (vale na próxima abertura)
+    if (!cfg0.vistoEm3) { _projConfigGravar(orc, { vistoEm3: true }); try { salvarEstado(); } catch (_) {} }
+    else if (!cfg0.liberado) { _projConfigGravar(orc, { liberado: true }); try { salvarEstado(); } catch (_) {} }
+    const p = projetarHorizonte(orc, { meses: h, cenarios: false });
+    if (projSel !== null && projSel >= p.trajetorias.atual.colunas.length) projSel = null;
+    const n = _mudancasLer(orc).length;
+    const nota = h > 3 ? 'Declarado, não previsão: quanto mais longe, mais incerto.' : '';
+    el.innerHTML = `
+        <div style="margin-bottom:10px;">
+            <span style="font-size:0.9rem;font-weight:bold;color:var(--secondary);text-transform:uppercase;">Olhar à frente</span>
+            <h2 style="font-size:1.25rem;font-weight:700;color:var(--primary);margin-top:4px;">Os próximos ${h} meses</h2>
+        </div>
+        ${_projChipsHtml(orc, h)}
+        ${_projGraficoHtml(p)}
+        ${nota ? `<p style="font-size:0.8rem;color:var(--secondary);text-align:center;margin:0 0 4px;">${nota}</p>` : ''}
+        ${_projDetalheHtml(p)}
+        <details style="margin-top:16px;"${projForm || projMsg ? ' open' : ''}>
+            <summary style="cursor:pointer;font-weight:700;color:var(--primary);">Mudanças previstas${n ? ' (' + n + ')' : ''}</summary>
+            ${_projMudancasHtml(orc)}
+            ${_projFormHtml(orc)}
+        </details>
+        <details style="margin-top:10px;"><summary style="cursor:pointer;font-size:0.85rem;color:var(--secondary);">Como ler</summary>
+            <div style="font-size:0.8rem;color:var(--secondary);">${p.lacunas.map(l => '<p style="margin:4px 0;">' + _escHtmlObs(l) + '</p>').join('')}</div></details>
+        <button class="btn-option" style="justify-content:center;border-color:var(--secondary);margin-top:12px;" onclick="abrirTelaFluxoCaixa()">Voltar</button>`;
+}
+
+function projSelecionar(i) { projSel = (projSel === i) ? null : i; projDet = false; renderizarProjecao(); }
+function projAlternarDetalhe() { projDet = !projDet; renderizarProjecao(); }
+
+function projSetHorizonte(h) {
+    const orc = state.orcamento; if (!orc || !_projHorizontePermitido(orc, h)) return;
+    _projConfigGravar(orc, { horizonte: h }); projSel = null;
+    try { salvarEstado(); } catch (_) {}
+    renderizarProjecao();
+}
+function projLiberar() {
+    const orc = state.orcamento; if (!orc) return;
+    _projConfigGravar(orc, { liberado: true });
+    try { salvarEstado(); } catch (_) {}
+    renderizarProjecao();
+}
+
+function projAbrirForm() { projForm = { modelo: 'alterar_entrada' }; projMsg = ''; renderizarProjecao(); }
+function projFecharForm() { projForm = null; projMsg = ''; renderizarProjecao(); }
+function _projLerForm() {
+    const g = id => { const e = document.getElementById(id); return e ? e.value : undefined; };
+    const f = Object.assign({}, projForm);
+    ['nome', 'valor', 'parcelas', 'dia', 'meses'].forEach(k => { const v = g('proj-' + k); if (v !== undefined) f[k] = v; });
+    ['modelo', 'caixa', 'mesInicio', 'duracao', 'frequencia'].forEach(k => { const v = g({ modelo: 'proj-modelo', caixa: 'proj-caixa', mesInicio: 'proj-mes', duracao: 'proj-dur', frequencia: 'proj-freq' }[k]); if (v !== undefined) f[k] = v; });
+    const r = g('proj-ref'); if (r !== undefined) f.refId = r;
+    return f;
+}
+function projFormCampo(campo, valor) {
+    projForm = _projLerForm();
+    projForm[campo] = valor;
+    if (campo === 'modelo') { projForm.refId = ''; projMsg = ''; }
+    renderizarProjecao();
+}
+function _projDadosParaMudanca(f) {
+    const [acao, tipo] = String(f.modelo).split('_');
+    const d = { modelo: f.modelo, refId: f.refId || null, nome: f.nome, valor: f.valor, mesInicio: f.mesInicio || _somarMes(_mesAtualYYYYMM(), 1), duracao: acao === 'encerrar' ? 'sempre' : (f.duracao || 'sempre'), meses: f.meses };
+    if (acao === 'criar' && tipo === 'entrada') d.frequencia = f.frequencia || 'mensal';
+    if (acao === 'criar' && tipo === 'saida') {
+        d.caixa = f.caixa || 'base';
+        if (d.caixa === 'futuro') { d.subtipo = 'divida'; d.tipo = 'conta'; d.vencimento = f.dia; d.parcelasTotais = f.parcelas; }
+        else d.tipo = 'consumo';
+    }
+    return d;
+}
+function projSalvarMudanca() {
+    const orc = state.orcamento; if (!orc) return;
+    const f = _projLerForm(); projForm = f;
+    const r = _mudancaAdicionar(orc, _projDadosParaMudanca(f), _mesAtualYYYYMM());
+    if (!r.ok) { projMsg = r.erro; renderizarProjecao(); return; }
+    salvarEstado();
+    projForm = null; projMsg = '';
+    renderizarProjecao();
+}
+function projRemoverMudanca(id) {
+    const orc = state.orcamento; if (!orc) return;
+    if (_mudancaRemover(orc, id)) salvarEstado();
+    renderizarProjecao();
 }
 
 </script>
