@@ -1598,6 +1598,9 @@
 </div>
 
 <script>
+    
+    
+    
 // Mapa de Títulos das Telas para o Cabeçalho Global
 const TITULOS_TELAS = {
     'screen-welcome': 'Bem-vindo',
@@ -8393,6 +8396,8 @@ function renderizarTelaAjustes() {
             <span style="font-size: 1.3rem;">📥</span>
             <span>Restaurar a partir de arquivo</span>
         </button>
+        
+             
         ${(contarVisitas() + Object.keys(_vocabMapa()).length) > 0 ? `<button type="button" class="btn-option" style="justify-content: flex-start;" onclick="apagarAnotacoesComConfirmacao()">
             <span style="font-size: 1.3rem;">🗑️</span>
             <span>Apagar as anotações da visita da semana</span>
@@ -17012,8 +17017,10 @@ function _obrigacoesFuturoVencidas(orc) {
         }));
 }
 
-function _vencidaNaoQuitada(c, orc, diaHoje) {
-   if (c && c.caixa === 'futuro') return false; 
+function _vencidaNaoQuitada(c, orc, diaHoje) { // 1. Salvaguarda original (Caixa futuro) if (c && c.caixa === 'futuro') return false;
+
+
+  if (c && (c.origem === 'simulador' || c.is_projetado === true || c.carregado_do_plano === true)) { return false; } 
 
     if (!c.vencimento || _categoriaParcelasQuitada(c)) return false;
     // Boleto: vencido = alguma ocorrência já vencida com valor ainda por pagar
@@ -27697,16 +27704,17 @@ function limparAtrasosETransientState() {
             orc.cenarioAlisamento.ajustes = [];
         }
         
-        // Reseta apenas os marcadores de atraso inconsistentes (mantendo atrasos reais de contas do passado)
         if (Array.isArray(orc.categorias)) {
             orc.categorias.forEach(c => {
-                if (c.caixa === 'futuro') {
-                    // Despesas planejadas futuras nunca devem ser marcadas como vencidas
+                // 1. Verifica se é um item vindo do simulador/plano
+                const isItemSimulado = (c.caixa === 'futuro' || c.origem === 'simulador' || c.is_projetado === true || c.carregado_do_plano === true);
+
+                if (isItemSimulado) {
+                    // Despesas planejadas (futuro, base ou vida) NUNCA devem ser marcadas como vencidas
                     delete c._vencida;
                     c._vencida = false;
                 } else {
-                    // Para contas reais (presente/passado), preservamos o atraso verdadeiro:
-                    // Se o vencimento passou e ela não foi quitada, mantemos. Só limpamos se houver flag inconsistente.
+                    // 2. Para contas reais (criadas manualmente pelo usuário), preservamos o atraso verdadeiro
                     const ehAtrasoReal = c.vencimento && c.vencimento < hoje && !_categoriaParcelasQuitada(c);
                     if (!ehAtrasoReal) {
                         delete c._vencida;
@@ -27715,9 +27723,10 @@ function limparAtrasosETransientState() {
             });
         }
         salvarEstado();
-        console.log('[LEVE] Limpeza seletiva de atrasos simulados concluída. Atrasos reais preservados.');
+        console.log('[LEVE] Limpeza seletiva de atrasos concluída. Simulados limpos, atrasos reais preservados.');
     }
 }
+
 // Executa automaticamente na inicialização da aplicação
 document.addEventListener('DOMContentLoaded', () => {
     setTimeout(limparAtrasosETransientState, 1000);
@@ -27771,19 +27780,7 @@ function calcDigitar(tecla) {
   display.innerText = calcValorAtual;
 }
 
-function copiarResultado() {
-  // Limpa a string para pegar apenas o número final se houver vírgula
-  let valorFinal = document.getElementById('calc-display').innerText;
-  
-  // Usa a API de clipboard do navegador
-  navigator.clipboard.writeText(valorFinal).then(() => {
-    alert('Valor copiado! Agora é só colar no seu campo de renda.');
-    fecharCalculadora();
-  }).catch(err => {
-    // Fallback caso o navegador bloqueie a cópia
-    alert('Não foi possível copiar automaticamente. O valor é: ' + valorFinal);
-  });
-}
+
 
 </script>
 </body>
