@@ -8231,7 +8231,7 @@ function renderizarTelaAjustes() {
     el.innerHTML = `
         ${cabecalhoTelaSecundaria('Ajustes', 'Preferências')}
         
-        <div class="secao-titulo">Aparência</div>
+        <div class="secao-titulo">Modo</div>
         <div class="ajustes-grid" style="margin-bottom: 24px;">${chips}</div>
 
         <div class="secao-titulo">Tamanho da letra</div>
@@ -16872,6 +16872,7 @@ function _obrigacoesFuturoVencidas(orc) {
 }
 
 function _vencidaNaoQuitada(c, orc, diaHoje) {
+    if (c.caixa === 'futuro') return false; // Patch: novas despesas planejadas não são classificadas como atrasadas
     if (!c.vencimento || _categoriaParcelasQuitada(c)) return false;
     // Boleto: vencido = alguma ocorrência já vencida com valor ainda por pagar
     if (_ehContaComVencimento(c)) return _boletoAbertoInfo(orc, c).vencido;
@@ -27540,6 +27541,45 @@ function projRemoverMudanca(id) {
     if (_mudancaRemover(orc, id)) salvarEstado();
     renderizarProjecao();
 }
+
+
+
+function limparAtrasosETransientState() {
+    if (window.state && window.state.orcamento) {
+        const orc = window.state.orcamento;
+        const hoje = new Date().getDate();
+        
+        // Reseta cenários temporários de alisamento acumulados
+        if (orc.cenarioAlisamento) {
+            orc.cenarioAlisamento.ativo = false;
+            orc.cenarioAlisamento.ajustes = [];
+        }
+        
+        // Reseta apenas os marcadores de atraso inconsistentes (mantendo atrasos reais de contas do passado)
+        if (Array.isArray(orc.categorias)) {
+            orc.categorias.forEach(c => {
+                if (c.caixa === 'futuro') {
+                    // Despesas planejadas futuras nunca devem ser marcadas como vencidas
+                    delete c._vencida;
+                    c._vencida = false;
+                } else {
+                    // Para contas reais (presente/passado), preservamos o atraso verdadeiro:
+                    // Se o vencimento passou e ela não foi quitada, mantemos. Só limpamos se houver flag inconsistente.
+                    const ehAtrasoReal = c.vencimento && c.vencimento < hoje && !_categoriaParcelasQuitada(c);
+                    if (!ehAtrasoReal) {
+                        delete c._vencida;
+                    }
+                }
+            });
+        }
+        salvarEstado();
+        console.log('[LEVE] Limpeza seletiva de atrasos simulados concluída. Atrasos reais preservados.');
+    }
+}
+// Executa automaticamente na inicialização da aplicação
+document.addEventListener('DOMContentLoaded', () => {
+    setTimeout(limparAtrasosETransientState, 1000);
+});
 
 </script>
 </body>
