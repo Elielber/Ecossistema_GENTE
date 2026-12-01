@@ -1493,7 +1493,7 @@ const TITULOS_TELAS = {
     'screen-projecao': 'Simulador',
     'screen-simulador': 'Simulador',
     'screen-n0-acolhimento': 'Acolhimento',
-    'screen-n4-estrategias': 'Mesa de decisão',
+    'screen-n4-estrategias': 'Estratégias',
     'screen-n4-caso': 'Mesa de decisão',
     'screen-ajustes': 'Ajustes',
     'screen-notificacoes': 'Avisos',
@@ -1622,80 +1622,97 @@ function _garantirStubN0(n0) {
     };
 }
 
-// Aviso mínimo de garantia: só diz o que o texto da norma diz, sem prazos, e manda a pessoa à orientação pública.
-// Passa pelo jurista (validadoPor) antes de virar ficha completa. N4_PUBLICAR_AVISOS_MINIMOS=false o esconde.
-let N4_PUBLICAR_AVISOS_MINIMOS = true;   // interruptor: false mostra só o acolhimento genérico
-const N4_AVISO_GENERICO = 'Estamos revisando as regras sobre este ponto para você ter a informação mais segura. Enquanto isso, procure a Defensoria Pública ou o Procon da sua cidade.';
-const N4_AVISOS_GARANTIA = {
-    veiculo: { texto: 'Esta dívida tem o veículo como garantia. Se o contrato não for cumprido, o credor pode pedir a busca e apreensão do bem.', fonte: 'Decreto-Lei 911/1969, art. 3º', conferidoEm: '2026-11-29' },
-    imovel:  { texto: 'Esta dívida tem o imóvel como garantia. Se o contrato não for cumprido, o credor pode cobrar pela garantia, e o imóvel pode ir a leilão.', fonte: 'Lei 9.514/1997, arts. 26 e 27 (redação da Lei 14.711/2023)', conferidoEm: '2026-11-29' },
-    outra:   { texto: 'Esta dívida tem uma garantia. Se o contrato não for cumprido, o credor pode pedir que o bem dado em garantia seja usado para pagar a dívida.', fonte: 'Decreto-Lei 911/1969 e Lei 9.514/1997 (aviso geral)', conferidoEm: '2026-11-29' }
-};
-
 function n4HtmlFichaGarantia(caso) {
+    const n4 = _garantirStubN4(state.n4);
+    const validado = n4.config && n4.config.conteudoValidado && n4.config.conteudoValidado.fichaGarantia;
     const g = (caso && caso.garantia) || {};
-    if (!g.tipo) return '';
-    const chave = g.tipo === 'veiculo' ? 'fichaGarantia_veiculo' : g.tipo === 'imovel' ? 'fichaGarantia_imovel' : null;
-    if (chave && n4ConteudoValidado(chave)) return n4HtmlConteudo(chave);
 
-    const aviso = N4_AVISOS_GARANTIA[g.tipo] || N4_AVISOS_GARANTIA.outra;
-    const corpo = N4_PUBLICAR_AVISOS_MINIMOS ? aviso.texto : N4_AVISO_GENERICO;
-    const risco = g.essencialPara === 'renda' ? ' Este bem está ligado à sua renda.'
-        : g.essencialPara === 'moradia' ? ' Este bem está ligado à moradia da família.' : '';
-    const fim = N4_PUBLICAR_AVISOS_MINIMOS ? ' Antes de decidir, procure a Defensoria Pública ou o Procon da sua cidade.' : '';
-    const fonte = N4_PUBLICAR_AVISOS_MINIMOS
-        ? `<br><span style="font-size:0.75rem;color:var(--secondary);">Fonte: ${_escHtmlObs(aviso.fonte)} · conferido em ${_escHtmlObs(aviso.conferidoEm)} · aguardando revisão do jurista</span>` : '';
-    return `
-        <div class="fala-avatar" style="margin-top:12px;">
-            <span class="icone">🛡️</span>
-            <span class="texto">${_escHtmlObs(corpo + risco + fim)}${fonte}</span>
-        </div>`;
+    if (!g.tipo) {
+        return '';
+    }
+
+    if (!validado) {
+        const bem = g.tipo === 'veiculo' ? 'veículo' : g.tipo === 'imovel' ? 'imóvel' : 'bem';
+        const risco = g.essencialPara === 'renda'
+            ? ' Este bem está ligado à sua renda.'
+            : g.essencialPara === 'moradia'
+                ? ' Este bem está ligado à moradia da família.'
+                : '';
+        return `
+            <div class="fala-avatar" style="margin-top:12px;">
+                <span class="icone">🛡️</span>
+                <span class="texto">
+                    Esta dívida tem garantia real (${bem}).${risco}
+                    O credor pode iniciar medidas que afetam o bem (busca e apreensão, consolidação etc.).
+                    Estamos revisando as regras jurídicas deste ponto para garantir a informação mais segura.
+                    Enquanto isso, se precisar de orientação urgente, procure a Defensoria Pública ou o Procon.
+                </span>
+            </div>`;
+    }
+
+    return `<div class="env-detalhe-bloco" style="margin-top:12px;">${_escHtmlObs(g.textoValidado || '')}</div>`;
 }
 
-// Formato v1 do estado N4. É o que a migração grava; não acrescente campos aqui,
-// senão o resultado da migração (golden) muda para todo mundo, mesmo quem nunca abriu a Mesa.
 function _garantirStubN4(n4) {
+    // v2: casos (Mesa de decisão), config do piso e soft-gate.
+    // Backups antigos (sem casos/config) são mesclados; nunca sobrescrevem dados existentes.
     const base = {
-        versao: 1,
+        versao: 2,
         desbloqueado: false,
-        // inventários: [{ id, nome, tipo, itens: [] }] — Caderno
+        // inventários: [{ id, nome, tipo, itens: [] }] — Caderno (já existia)
         inventarios: [],
-        // cenário ativo para simulação (null = nenhum)
+        // cenário ativo para simulação legada (null = nenhum)
         cenarioAtivo: null,
-        // gates: condições de entrada (N3 estável, X semanas, etc.)
+        // gates: soft-landing (aviso, não bloqueio). Exigências antigas ficam só como dica.
         gates: {
             exigeNivelMinimo: 3,
             exigeSemanasFechadas: 4,
-            exigeConciliacaoRecente: true
+            exigeConciliacaoRecente: false,   // desligado por padrão (decisão 1)
+            softLanding: true                 // mostra convite, não trava
+        },
+        // Mesa de decisão (v3.24+)
+        casos: [],
+        // Configuração do piso e metadados de conteúdo
+        config: {
+            piso: {
+                valorPorPessoa: 600,
+                dataVigencia: '2022-12-30',   // Decreto 11.150/2022 (e alterações)
+                fonte: 'Decreto 11.150/2022; STF 23/04/2026 (estudo anual pelo CMN)',
+                conferidoEm: '2026-11-30',
+                ajustavelPelaPessoa: true     // saúde / gasto extraordinário (decisão 8)
+            },
+            // Interruptor de validação de conteúdo jurídico
+            conteudoValidado: {
+                fichaGarantia: false,
+                mapaConsequencias: false,
+                redeApoio: false,
+                prescricao: false
+            }
         },
         ultimaAbertura: null
     };
     if (!n4 || typeof n4 !== 'object') return base;
+
+    // Merge seguro: arrays e objetos aninhados
+    const gates = { ...base.gates, ...(n4.gates || {}) };
+    const configIn = (n4.config && typeof n4.config === 'object') ? n4.config : {};
+    const pisoIn = (configIn.piso && typeof configIn.piso === 'object') ? configIn.piso : {};
+    const validadoIn = (configIn.conteudoValidado && typeof configIn.conteudoValidado === 'object')
+        ? configIn.conteudoValidado : {};
+
     return {
         ...base,
         ...n4,
+        versao: Math.max(2, Number(n4.versao) || 2),
         inventarios: Array.isArray(n4.inventarios) ? n4.inventarios : [],
-        gates: { ...base.gates, ...(n4.gates || {}) }
-    };
-}
-
-// Estado da Mesa de decisão (v2): o stub v1 mais os casos. Quem só olha não grava:
-// os campos novos só entram no estado salvo quando alguém usa a Mesa (os escritores atribuem o resultado a state.n4).
-// Backup antigo é mesclado; casos e inventários existentes nunca são sobrescritos.
-// O valor legal do piso e a validação do conteúdo NÃO moram aqui (ver MINIMO_EXISTENCIAL_VIGENCIAS e N4_CONTEUDO),
-// então restaurar um backup nunca devolve um piso antigo nem liga conteúdo não validado.
-function _n4Completo(n4) {
-    const v1 = _garantirStubN4(n4);
-    const gates = { ...v1.gates, softLanding: true, ...((n4 && n4.gates) || {}) };
-    const cfg = (n4 && n4.config && typeof n4.config === 'object') ? { ...n4.config } : {};
-    delete cfg.piso;                 // legado da v4.2: o piso vem do código
-    delete cfg.conteudoValidado;     // legado da v4.2: a validação vem do catálogo
-    return {
-        ...v1,
-        versao: Math.max(2, Number(v1.versao) || 2),
+        casos: Array.isArray(n4.casos) ? n4.casos : [],
         gates,
-        casos: Array.isArray(n4 && n4.casos) ? n4.casos : [],
-        config: cfg
+        config: {
+            ...base.config,
+            ...configIn,
+            piso: { ...base.config.piso, ...pisoIn },
+            conteudoValidado: { ...base.config.conteudoValidado, ...validadoIn }
+        }
     };
 }
 
@@ -1707,7 +1724,7 @@ function _n4Completo(n4) {
 function n4EstaDisponivel() {
     const orc = state && state.orcamento;
     if (!orc) return false;
-    const n4 = _n4Completo(state.n4);
+    const n4 = _garantirStubN4(state.n4);
     // Soft: sempre disponível a partir do momento em que existe orçamento.
     // O desbloqueado manual (stub QA) e o softLanding controlam só a mensagem.
     return true;
@@ -1716,7 +1733,7 @@ function n4EstaDisponivel() {
 /** Retorna o estado do convite: 'pronto' | 'recomendado' | 'livre' */
 function n4StatusConvite() {
     const orc = state && state.orcamento;
-    const n4 = _n4Completo(state && state.n4);
+    const n4 = _garantirStubN4(state && state.n4);
     const g = n4.gates || {};
     const nivelOk = (orc && (orc.nivel || 1) >= (g.exigeNivelMinimo || 3));
     const semanasOk = (orc && (orc.semanasFechadas || 0) >= (g.exigeSemanasFechadas || 4));
@@ -1726,7 +1743,7 @@ function n4StatusConvite() {
 }
 
 function abrirTelaN4() {
-    state.n4 = _n4Completo(state.n4);
+    state.n4 = _garantirStubN4(state.n4);
     state.n4.ultimaAbertura = new Date().toISOString();
     try { salvarEstado(); } catch (_) {}
     renderizarTelaN4();
@@ -1989,7 +2006,7 @@ function _n0Concluir() {
 function renderizarTelaN4() {
     const el = document.getElementById('n4-estrategias-conteudo');
     if (!el) return;
-    const n4 = _n4Completo(state.n4);
+    const n4 = _garantirStubN4(state.n4);
     const status = n4StatusConvite();
     const casos = n4.casos || [];
 
@@ -1999,8 +2016,9 @@ function renderizarTelaN4() {
             <div class="fala-avatar" style="margin-bottom:14px;">
                 <span class="icone">🧭</span>
                 <span class="texto">
-                    Você pode abrir a Mesa agora. Os envelopes ajudam a ver quanto cabe;
-                    se quiser, organize-os antes, ou vá direto.
+                    Você pode preparar uma negociação agora.
+                    Quem organiza os envelopes (Base, Vida e Futuro) antes costuma negociar com mais clareza.
+                    Quer organizar primeiro ou ir direto para a mesa?
                 </span>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;">
@@ -2039,8 +2057,8 @@ function renderizarTelaN4() {
             <button class="btn-option" style="justify-content:center;margin-top:8px;" onclick="n4NovoCaso()">+ Novo caso</button>
         </div>
         <div style="font-size:0.8rem;color:var(--secondary);margin:8px 0 12px;">
-            Piso de referência: ${formatarMoeda(minimoExistencialParametro().valorPorPessoa)} por pessoa
-            (vigência ${minimoExistencialParametro().desde}; conferido em ${minimoExistencialParametro().conferidoEm}).
+            Piso de referência: R$ ${(n4.config.piso.valorPorPessoa || 600).toFixed(0)} por pessoa
+            (vigência ${n4.config.piso.dataVigencia || '—'}; conferido em ${n4.config.piso.conferidoEm || '—'}).
             Você pode ajustar o seu piso se tiver gasto de saúde.
         </div>
         <button class="btn-option" style="justify-content:center;border-color:var(--secondary);" onclick="voltarParaOrcamento()">Voltar ao painel</button>
@@ -2049,14 +2067,14 @@ function renderizarTelaN4() {
 
 function n4EntrarNaMesa() {
     // Soft: apenas registra a intenção; a tela já está aberta.
-    state.n4 = _n4Completo(state.n4);
+    state.n4 = _garantirStubN4(state.n4);
     state.n4.desbloqueado = true;
     try { salvarEstado(); } catch (_) {}
     renderizarTelaN4();
 }
 
 function n4NovoCaso() {
-    state.n4 = _n4Completo(state.n4);
+    state.n4 = _garantirStubN4(state.n4);
     const id = 'caso_' + Date.now().toString(36);
     const caso = {
         id,
@@ -2117,8 +2135,6 @@ function _n4HtmlPasso4(c) {
                 <p style="font-size:0.78rem;color:var(--secondary);margin:-4px 0 10px;">O app não calcula CET. Use o total informado pelo credor.</p>
                 <label style="font-size:0.85rem;color:var(--secondary);">Taxa informada (opcional)</label>
                 ${inp('n4-p-taxa', 'text', 'Ex.: 1,49% a.m.', n4PropForm.taxaInformada)}
-                <label style="font-size:0.85rem;color:var(--secondary);">Dia do vencimento da parcela (opcional)</label>
-                ${inp('n4-p-venc', 'number', 'Se não souber, usamos o da dívida atual', n4PropForm.diaVencimento)}
                 <div style="display:flex;gap:8px;">
                     <button class="btn-primary" style="flex:1;" onclick="n4SalvarProposta()">Salvar proposta</button>
                     <button class="btn-option" style="flex:1;justify-content:center;" onclick="n4FecharFormProposta()">Cancelar</button>
@@ -2149,7 +2165,7 @@ function _n4HtmlPasso4(c) {
     let compHtml = '';
     if (props.length) {
         const comp = n4CompararPropostas(orc, c, h);
-        const resumoLinha = (rotulo, traj, totalPago, parcela, prazo, esforco) => {
+        const resumoLinha = (rotulo, traj, totalPago, parcela, prazo) => {
             const r = traj && traj.resumo ? traj.resumo : {};
             const folegoMin = r.apertado ? formatarMoeda(r.apertado.folego) + ' (' + _projMesCurto(r.apertado.mes) + ')' : '—';
             const primNeg = r.primeiroNegativo ? _planoMesRotulo(r.primeiroNegativo) : 'nenhum no horizonte';
@@ -2159,7 +2175,6 @@ function _n4HtmlPasso4(c) {
                     <div style="font-weight:700;color:var(--primary);margin-bottom:6px;">${_escHtmlObs(rotulo)}</div>
                     <div style="font-size:0.88rem;line-height:1.5;">
                         <div style="display:flex;justify-content:space-between;gap:8px;"><span style="color:var(--secondary);">Parcela</span><strong>${formatarMoeda(parcela)} × ${prazo || '—'} m</strong></div>
-                        <div style="display:flex;justify-content:space-between;gap:8px;"><span style="color:var(--secondary);">Parcela na sua renda</span><strong>${(esforco === null || esforco === undefined) ? '—' : Math.round(esforco * 100) + '%'}</strong></div>
                         <div style="display:flex;justify-content:space-between;gap:8px;"><span style="color:var(--secondary);">Total informado</span><strong>${formatarMoeda(totalPago)}</strong></div>
                         <div style="display:flex;justify-content:space-between;gap:8px;"><span style="color:var(--secondary);">Fôlego mais baixo</span><strong>${folegoMin}</strong></div>
                         <div style="display:flex;justify-content:space-between;gap:8px;"><span style="color:var(--secondary);">1º mês negativo</span><strong>${_escHtmlObs(primNeg)}</strong></div>
@@ -2176,13 +2191,12 @@ function _n4HtmlPasso4(c) {
             <p style="font-size:0.82rem;color:var(--secondary);margin:0 0 10px;">
                 O app não indica a melhor proposta. Ele mostra o efeito de cada uma no fôlego e no saldo, a partir do que você declarou.
             </p>
-            ${resumoLinha('Sem fechar acordo (atual)', comp.atual, isFinite(atualTotal) ? atualTotal : null, atualParcela, null, comp.taxaEsforcoAtual)}
-            ${comp.propostas.map(p => resumoLinha(p.rotulo, p.traj, p.totalPago, p.parcela, p.prazo, p.taxaEsforco)).join('')}
+            ${resumoLinha('Sem fechar acordo (atual)', comp.atual, isFinite(atualTotal) ? atualTotal : null, atualParcela, null)}
+            ${comp.propostas.map(p => resumoLinha(p.rotulo, p.traj, p.totalPago, p.parcela, p.prazo)).join('')}
             <details style="margin-top:8px;">
                 <summary style="cursor:pointer;font-size:0.85rem;color:var(--secondary);">Como ler</summary>
                 <div style="font-size:0.8rem;color:var(--secondary);margin-top:6px;">
                     ${(comp.lacunas || []).map(l => `<p style="margin:4px 0;">${_escHtmlObs(l)}</p>`).join('')}
-                    <p style="margin:4px 0;">“Parcela na sua renda” é a parcela dividida pela renda cadastrada. Não é o CET: o app não calcula custo efetivo total.</p>
                     <p style="margin:4px 0;">Se a dívida do caso não estiver vinculada a um gasto do orçamento, a comparação adiciona a nova parcela sem remover a atual — o efeito fica conservador.</p>
                 </div>
             </details>`;
@@ -2279,8 +2293,7 @@ function n4AbrirFormProposta() {
         parcela: '',
         prazoMeses: '',
         totalPago: '',
-        taxaInformada: '',
-        diaVencimento: ''
+        taxaInformada: ''
     };
     n4CasoMsg = '';
     renderizarTelaN4Caso();
@@ -2307,7 +2320,6 @@ function n4SalvarProposta() {
     let totalPago = _n4Num(g('n4-p-total'));
     const rotulo = (g('n4-p-rotulo') || '').trim() || ('Proposta ' + ((c.propostas || []).length + 1));
     const taxa = (g('n4-p-taxa') || '').trim() || null;
-    const diaV = parseInt(g('n4-p-venc'), 10);
 
     if (!(parcela > 0)) {
         n4CasoMsg = 'Informe a parcela mensal da proposta.';
@@ -2329,7 +2341,6 @@ function n4SalvarProposta() {
         prazoMeses: prazo,
         totalPago,
         taxaInformada: taxa,
-        diaVencimento: (diaV >= 1 && diaV <= 31) ? diaV : null,
         criadaEm: new Date().toISOString()
     });
     _n4SalvarCasos();
@@ -2379,8 +2390,6 @@ function _n4HtmlPasso1(c) {
         </label>
         <label style="font-size:0.85rem;color:var(--secondary);">Parcela atual (R$/mês)</label>
         ${inp('n4-f-parcela', 'number', '0,00', f.parcelaAtual)}
-        <label style="font-size:0.85rem;color:var(--secondary);display:block;">Se a sua renda varia: quanto entra num mês ruim? (R$, opcional)</label>
-        ${inp('n4-f-rendaruim', 'number', 'Deixe em branco se a renda é fixa', f.rendaMesRuim)}
                 <label style="font-size:0.85rem;color:var(--secondary);">Vincular a um gasto do orçamento (opcional)</label>
         ${sel('n4-f-refcat', optsCat, f.refCategoriaId)}
         <p style="font-size:0.78rem;color:var(--secondary);margin:-6px 0 12px;">Se vincular, a comparação assume que a parcela atual dessa linha deixa de existir no acordo.</p>
@@ -2482,11 +2491,12 @@ function _n4HtmlPasso3(c) {
     const linhas = (q.meses || []).map(m => {
         const zona = m.incerteza === 'alta' ? 'incerteza alta'
             : m.incerteza === 'media' ? 'incerteza média' : 'incerteza baixa';
-        const corZona = 'var(--secondary)';   // cor neutra: incerteza não é alarme
+        const corZona = m.incerteza === 'alta' ? 'var(--danger)'
+            : m.incerteza === 'media' ? 'var(--warning)' : 'var(--secondary)';
         return `<div class="item-registro" style="flex-direction:column;align-items:stretch;gap:4px;">
             <div style="display:flex;justify-content:space-between;gap:8px;">
                 <span class="nome-reg">${_escHtmlObs(_planoMesRotulo(m.mes))}</span>
-                <span class="valor-reg">${m.teto === null ? '—' : (m.tetoRuim !== null && m.tetoRuim !== m.teto ? formatarMoeda(m.tetoRuim) + ' a ' + formatarMoeda(m.teto) : formatarMoeda(m.teto))}</span>
+                <span class="valor-reg">${formatarMoeda(m.teto)}</span>
             </div>
             <div style="display:flex;justify-content:space-between;font-size:0.8rem;color:var(--secondary);">
                 <span>Fôlego ${formatarMoeda(m.folego)}</span>
@@ -2495,11 +2505,8 @@ function _n4HtmlPasso3(c) {
         </div>`;
     }).join('');
 
-    const faltaRenda = q.faltamDados.indexOf('renda') >= 0;
-    const baixos = q.meses.map(m => (m.tetoRuim !== null ? m.tetoRuim : m.teto)).filter(v => v !== null);
-    const altos = q.meses.map(m => m.teto).filter(v => v !== null);
-    const minTeto = baixos.length ? Math.min(...baixos) : 0;
-    const maxTeto = altos.length ? Math.max(...altos) : 0;
+    const minTeto = q.meses.length ? Math.min(...q.meses.map(m => m.teto)) : 0;
+    const maxTeto = q.meses.length ? Math.max(...q.meses.map(m => m.teto)) : 0;
 
     return `
         <div class="fala-avatar"><span class="icone">📊</span>
@@ -2511,7 +2518,7 @@ function _n4HtmlPasso3(c) {
         <div class="card" style="text-align:center;margin-bottom:14px;">
             <div style="font-size:0.8rem;color:var(--secondary);text-transform:uppercase;letter-spacing:0.04em;">Faixa nos próximos ${h} meses</div>
             <div style="font-size:1.6rem;font-weight:800;color:var(--primary);margin:6px 0;">
-                ${faltaRenda ? 'Faltam dados' : formatarMoeda(minTeto) + ' – ' + formatarMoeda(maxTeto)}
+                ${formatarMoeda(minTeto)} – ${formatarMoeda(maxTeto)}
             </div>
             <div style="font-size:0.85rem;color:var(--secondary);">
                 Piso usado: ${formatarMoeda(q.pisoUsado)}
@@ -2544,8 +2551,8 @@ function n4AbrirLinkContextual(tipo) {
         portabilidade: 'https://www.bcb.gov.br/cidadaniafinanceira/portabilidade'
     };
     const textos = {
-        registrato: 'Registrato (SCR): relatório do Banco Central com as dívidas que você tem em bancos. A página oficial explica como pedir.',
-        portabilidade: 'Portabilidade de salário: serviço regulado pelo Banco Central. A página oficial traz as regras atuais.'
+        registrato: 'Registrato (SCR) — relatório gratuito do Banco Central com as dívidas em bancos. Só você ou quem autorizar pode pedir.',
+        portabilidade: 'Portabilidade de salário: gratuita; o banco de origem tem prazo para cumprir e não pode negar só por dívida (há exceções contratuais). Confirme a norma vigente.'
     };
     const url = urls[tipo];
     const txt = textos[tipo] || '';
@@ -2586,7 +2593,6 @@ function n4SalvarFatosDoForm(avancar) {
     c.fatos = {
         saldo: _n4Num(g('n4-f-saldo')),
         parcelaAtual: _n4Num(g('n4-f-parcela')),
-        rendaMesRuim: _n4Num(g('n4-f-rendaruim')),
         taxaInformada: (g('n4-f-taxa') || '').trim() || null,
         totalInformadoCredor: _n4Num(g('n4-f-total')),
         atrasoDias: _n4Num(g('n4-f-atraso')),
@@ -2646,31 +2652,21 @@ function n4SalvarLimitesDoForm(avancar) {
 
 function _n4Num(v) {
     if (v == null || v === '') return null;
-    let t = String(v).replace(/R\$/gi, '').replace(/\s/g, '');
-    if (t === '') return null;
-    if (t.indexOf(',') >= 0) t = t.replace(/\./g, '').replace(',', '.');              // 1.234,56
-    else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');               // 1.234 (milhar)
-    const n = Number(t);                                                               // 600.50 já é decimal
+    const n = Number(String(v).replace(/\./g, '').replace(',', '.'));
     return isFinite(n) ? n : null;
 }
 
 function n4RemoverCaso() {
     if (!n4CasoId) return;
     if (!confirm('Remover este caso? As anotações dele não poderão ser recuperadas.')) return;
-    state.n4 = _n4Completo(state.n4);
+    state.n4 = _garantirStubN4(state.n4);
     state.n4.casos = (state.n4.casos || []).filter(c => c && c.id !== n4CasoId);
-    // Sem o caso, as mudanças dele que ainda não entraram no orçamento e os ganchos pendentes saem juntos.
-    const orcR = state.orcamento;
-    if (orcR && Array.isArray(orcR.mudancasPrevistas)) {
-        orcR.mudancasPrevistas = orcR.mudancasPrevistas.filter(m => !(m && m.origem === 'n4' && m.casoId === n4CasoId && m.statusIncorporacao !== 'incorporada'));
-    }
-    state.n4.visitaGanchos = (state.n4.visitaGanchos || []).filter(g => !(g && g.casoId === n4CasoId));
     _n4SalvarCasos();
     n4VoltarLista();
 }
 
 function n4DesbloquearStub() {
-    state.n4 = _n4Completo(state.n4);
+    state.n4 = _garantirStubN4(state.n4);
     state.n4.desbloqueado = true;
     try { salvarEstado(); } catch (_) {}
     renderizarTelaN4();
@@ -2682,12 +2678,12 @@ let n4CasoPasso = 1;      // 1=fatos, 2=limites, 3=quanto cabe
 let n4CasoMsg = '';       // feedback de validação do formulário
 
 function _n4CasoPorId(id) {
-    const n4 = _n4Completo(state && state.n4);
+    const n4 = _garantirStubN4(state && state.n4);
     return (n4.casos || []).find(c => c && c.id === id) || null;
 }
 
 function _n4SalvarCasos() {
-    state.n4 = _n4Completo(state.n4);
+    state.n4 = _garantirStubN4(state.n4);
     try { salvarEstado(); } catch (_) {}
 }
 
@@ -2706,46 +2702,31 @@ function n4QuantoCabe(orc, caso, meses) {
     const pisoUsado = (minEx && typeof minEx.pisoUsado === 'number') ? minEx.pisoUsado : (minEx ? minEx.pisoLegal : 0);
     const sobra = (minEx && typeof minEx.valor === 'number') ? minEx.valor : 0;
     const margemViver = Math.max(0, sobra - pisoUsado);
-    const renda = (minEx && minEx.rendaTotal) || 0;
 
-    const fatos = (caso && caso.fatos) || {};
-    const parcelaAtual = Number(fatos.parcelaAtual) || 0;
-    // Mês ruim: a renda que a PESSOA diz receber num mês fraco. O app não inventa percentual.
-    const rr = Number(fatos.rendaMesRuim);
-    const temMesRuim = isFinite(rr) && rr > 0 && renda > 0 && rr < renda;
-    const queda = temMesRuim ? (renda - rr) : 0;
-
-    const faltamDados = [];
-    if (!(renda > 0)) faltamDados.push('renda');
-    if (!(parcelaAtual > 0) && !fatos.refCategoriaId) faltamDados.push('divida');
-
+    const parcelaAtual = Number(caso && caso.fatos && caso.fatos.parcelaAtual) || 0;
     const p = projetarHorizonte(orc, { meses: n, cenarios: false });
     const cols = (p && p.trajetorias && p.trajetorias.atual && p.trajetorias.atual.colunas) || [];
 
     const out = cols.map(c => {
         const folego = typeof c.folego === 'number' ? c.folego : 0;
-        // A parcela atual da dívida do caso já está nas saídas: ao renegociar, ela é liberada.
-        const tetoDe = (queda_) => Math.max(0, Math.min(folego - queda_ + parcelaAtual, Math.max(0, margemViver - queda_) + parcelaAtual));
-        const teto = (faltamDados.indexOf('renda') >= 0) ? null : tetoDe(0);
+        // Libera a parcela atual da dívida do caso no cálculo do teto (ela já está nas saídas)
+        const tetoBruto = folego + parcelaAtual;
+        const teto = Math.max(0, Math.min(tetoBruto, margemViver + parcelaAtual));
         return {
             mes: c.mes,
             k: c.k,
             folego,
             teto,
-            tetoRuim: (teto !== null && temMesRuim) ? tetoDe(queda) : null,
             incerteza: c.incerteza || (c.k <= 3 ? 'baixa' : c.k <= 6 ? 'media' : 'alta'),
             saldoFim: c.saldoFim
         };
     });
 
     const lacunas = [];
-    if (faltamDados.indexOf('renda') >= 0) lacunas.push('Faltam dados: sem renda cadastrada, a Mesa não consegue dizer quanto cabe.');
-    if (faltamDados.indexOf('divida') >= 0 && faltamDados.indexOf('renda') < 0) lacunas.push('Faltam dados: informe a parcela atual da dívida (ou ligue o caso a um gasto do orçamento) para o cálculo considerar o que já está comprometido.');
     lacunas.push('Só entra o que você declarou no orçamento, no plano gravado e nas Mudanças previstas.');
     lacunas.push('A faixa não é uma “parcela ideal”: é o teto estimado para não invadir o piso de viver.');
-    if (temMesRuim) lacunas.push('O “mês ruim” usa a renda que você declarou para um mês fraco (' + formatarMoeda(rr) + '). A conta desse mês ainda será validada pelo contador do projeto.');
-    else lacunas.push('Se a sua renda varia, informe a renda de um mês ruim nos fatos do caso para ver a faixa entre o mês ruim e o mês atual.');
     if (p && p.saldoInicial == null) lacunas.push('Sem saldo projetado (carteiras / nível 3): a faixa usa só o fôlego do mês.');
+    if (!parcelaAtual) lacunas.push('Informe a parcela atual da dívida para o cálculo considerar o que já está comprometido.');
 
     return {
         meses: out,
@@ -2754,8 +2735,6 @@ function n4QuantoCabe(orc, caso, meses) {
         sobraParaViver: sobra,
         parcelaAtual,
         margemViver,
-        rendaMesRuim: temMesRuim ? rr : null,
-        faltamDados,
         lacunas
     };
 }
@@ -2794,17 +2773,6 @@ function n4PropostaParaAlteracoes(orc, caso, proposta) {
         // a nova parcela e a comparação usa o delta. Documentado na UI.
     }
 
-    // Dia de vencimento da nova linha: o informado na proposta; senão o da dívida vinculada; senão dia 10.
-    // O formulário de Mudanças previstas exige um dia de 1 a 31 para "conta".
-    const diaProp = parseInt(proposta && proposta.diaVencimento, 10);
-    let venc = (diaProp >= 1 && diaProp <= 31) ? diaProp : null;
-    if (venc === null && refId) {
-        const cv = ((orc && orc.categorias) || []).find(c => c && c.id === refId);
-        const dv = cv ? parseInt(cv.vencimento, 10) : NaN;
-        if (dv >= 1 && dv <= 31) venc = dv;
-    }
-    if (venc === null) venc = 10;
-
     // 2) Criar a nova linha parcelada (Futuro)
     if (parcela > 0) {
         alts.push({
@@ -2820,7 +2788,7 @@ function n4PropostaParaAlteracoes(orc, caso, proposta) {
                 subtipo: 'divida',
                 parcelasTotais: prazo,
                 parcelasPagas: 0,
-                vencimento: venc,
+                vencimento: null,
                 custodiaPadraoId: null
             }
         });
@@ -2852,23 +2820,18 @@ function n4CompararPropostas(orc, caso, meses) {
     });
 
     const atual = p.trajetorias && p.trajetorias.atual;
-    // Taxa de esforço = parcela ÷ renda cadastrada (nada de CET: o app só compara o que a pessoa informou).
-    const rendaTotal = (calcularMinimoExistencial(orc).rendaTotal) || 0;
-    const esforco = v => (rendaTotal > 0 && isFinite(Number(v))) ? Number(v) / rendaTotal : null;
     const propostas = propsOpts.map(x => ({
         id: x.id,
         rotulo: x._meta.rotulo,
         parcela: x._meta.parcela,
         prazo: x._meta.prazo,
         totalPago: x._meta.totalPago,
-        taxaEsforco: esforco(x._meta.parcela),
         traj: (p.trajetorias && p.trajetorias[x.id]) || null
     }));
 
     return {
         horizonte: n,
         atual,
-        taxaEsforcoAtual: esforco(caso && caso.fatos && caso.fatos.parcelaAtual),
         propostas,
         saldoInicial: p.saldoInicial,
         lacunas: p.lacunas || []
@@ -2913,17 +2876,6 @@ function n4TornarCompromisso(casoId, propostaId) {
     const mesInicio = _somarMes(_mesAtualYYYYMM(), 1);
     const conv = n4PropostaParaAlteracoes(orc, c, prop);
     if (!Array.isArray(orc.mudancasPrevistas)) orc.mudancasPrevistas = [];
-
-    // Um caso tem um compromisso só. Decidir de novo (ou trocar de proposta) substitui o anterior,
-    // a menos que ele já tenha sido incorporado ao orçamento: aí não dá para empilhar outro por cima.
-    const anteriores = orc.mudancasPrevistas.filter(m => m && m.origem === 'n4' && m.casoId === c.id);
-    if (anteriores.some(m => m.statusIncorporacao === 'incorporada')) {
-        return { ok: false, erro: 'Este caso já teve um acordo incorporado ao orçamento. Ajuste o orçamento direto ou abra um novo caso.' };
-    }
-    orc.mudancasPrevistas = orc.mudancasPrevistas.filter(m => !(m && m.origem === 'n4' && m.casoId === c.id));
-    c.mudancaIds = [];
-    state.n4 = _n4Completo(state.n4);
-    state.n4.visitaGanchos = (state.n4.visitaGanchos || []).filter(g => !(g && g.casoId === c.id && !g.consumidoEm));
 
     const ids = [];
     conv.alteracoes.forEach(a => {
@@ -2977,7 +2929,7 @@ function n4TornarCompromisso(casoId, propostaId) {
         criadoEm: new Date().toISOString(),
         texto: 'Você registrou um possível acordo em "' + (c.nome || 'caso') + '". O que aconteceu na conversa com o credor?'
     };
-    state.n4 = _n4Completo(state.n4);
+    state.n4 = _garantirStubN4(state.n4);
     // fila global de ganchos para a Visita
     if (!Array.isArray(state.n4.visitaGanchos)) state.n4.visitaGanchos = [];
     state.n4.visitaGanchos.push({
@@ -2991,7 +2943,7 @@ function n4TornarCompromisso(casoId, propostaId) {
 }
 
 /** Decide "nenhuma" ou "adiar" (sem criar mudanças). */
-function n4RegistrarDecisao(tipo, justificativa, propostaId) {
+function n4RegistrarDecisao(tipo, justificativa) {
     const c = _n4CasoPorId(n4CasoId);
     if (!c) return { ok: false, erro: 'Caso ausente.' };
     _n4NormalizarCaso(c);
@@ -2999,10 +2951,6 @@ function n4RegistrarDecisao(tipo, justificativa, propostaId) {
         return { ok: false, erro: 'Tipo de decisão inválido.' };
     }
     c.justificativa = String(justificativa || '').trim();
-    if (tipo === 'proposta') {
-        if (!propostaId) return { ok: false, erro: 'Escolha qual proposta você quer registrar.' };
-        return n4TornarCompromisso(c.id, propostaId);
-    }
     if (tipo === 'nenhuma' || tipo === 'adiar') {
         c.status = tipo === 'adiar' ? 'adiado' : 'decidido';
         c.decisao = { tipo, propostaId: null, em: new Date().toISOString() };
@@ -3013,7 +2961,7 @@ function n4RegistrarDecisao(tipo, justificativa, propostaId) {
                 ? 'Você adiou a decisão sobre "' + (c.nome || 'um caso') + '". O que pesou nessa escolha?'
                 : 'Você decidiu não fechar acordo em "' + (c.nome || 'um caso') + '". O que essa escolha protegeu?'
         };
-        state.n4 = _n4Completo(state.n4);
+        state.n4 = _garantirStubN4(state.n4);
         if (!Array.isArray(state.n4.visitaGanchos)) state.n4.visitaGanchos = [];
         state.n4.visitaGanchos.push({
             casoId: c.id,
@@ -3027,13 +2975,12 @@ function n4RegistrarDecisao(tipo, justificativa, propostaId) {
 }
 
 function n4HtmlGanchoVisita() {
-    const n4 = _n4Completo(state && state.n4);
+    const n4 = _garantirStubN4(state && state.n4);
     const ganchos = Array.isArray(n4.visitaGanchos) ? n4.visitaGanchos : [];
     if (!ganchos.length) return '';
     // Mostra só o mais recente não consumido
-    const pendentes = ganchos.filter(x => x && !x.consumidoEm);
-    const g = pendentes[pendentes.length - 1];
-    if (!g) return '';
+    const g = ganchos[ganchos.length - 1];
+    if (!g || g.consumidoEm) return '';
     return `
         <div class="card" style="border-left:4px solid var(--primary);margin-bottom:12px;">
             <div style="font-size:0.8rem;font-weight:700;color:var(--primary);text-transform:uppercase;letter-spacing:0.04em;margin-bottom:6px;">Depois da conversa</div>
@@ -3044,7 +2991,7 @@ function n4HtmlGanchoVisita() {
 }
 
 function n4ConsumirGanchoVisita(casoId) {
-    state.n4 = _n4Completo(state.n4);
+    state.n4 = _garantirStubN4(state.n4);
     (state.n4.visitaGanchos || []).forEach(g => {
         if (g && g.casoId === casoId && !g.consumidoEm) g.consumidoEm = new Date().toISOString();
     });
@@ -3346,7 +3293,7 @@ function _n4NormalizarCaso(c) {
 
 /**
  * Catálogo de conteúdo jurídico/educativo.
- * Só é exibido quando o item tem validadoPor e conferidoEm.
+ * Só é exibido quando n4.config.conteudoValidado[chave] === true.
  * Campos: titulo, corpo, fonte, conferidoEm, validadoPor.
  * Atualizar no ritual de entrega por versão.
  */
@@ -3388,11 +3335,15 @@ const N4_CONTEUDO = {
     }
 };
 
-// Só é validado o que o próprio catálogo diz: quem validou e quando foi conferido.
-// Isso muda por entrega de versão, depois de revisão do jurista; nada do estado ou do backup liga um conteúdo.
 function n4ConteudoValidado(chave) {
-    const item = N4_CONTEUDO[chave];
-    return !!(item && String(item.validadoPor || '').trim() && String(item.conferidoEm || '').trim());
+    const n4 = _garantirStubN4(state && state.n4);
+    const v = n4.config && n4.config.conteudoValidado;
+    if (!v) return false;
+    // chaves compostas: fichaGarantia cobre veiculo/imovel até haver flags finas
+    if (chave.indexOf('fichaGarantia') === 0) return !!v.fichaGarantia;
+    if (chave === 'linhaTempo_atraso' || chave === 'cartao_score') return !!v.mapaConsequencias;
+    if (chave === 'rede_apoio') return !!v.redeApoio;
+    return !!v[chave];
 }
 
 /** HTML de um bloco de conteúdo: validado ou placeholder acolhedor (nunca vazio). */
@@ -8111,26 +8062,9 @@ function abrirTelaAjustes() {
 
 // === CÓPIA DE SEGURANÇA (export / import do estado completo) ===
 
-// Quantas anotações da Mesa de decisão (casos, com fatos e justificativas) a cópia leva. Só lê.
-function contarCasosN4() {
-    const n4 = (typeof state !== 'undefined' && state) ? state.n4 : null;
-    return Array.isArray(n4 && n4.casos) ? n4.casos.length : 0;
-}
-
-// Texto do aviso de privacidade da cópia. Mantém a frase antiga quando só há visita; acrescenta a Mesa quando há casos.
-function textoAvisoCopia(nVisitas, nCasos) {
-    const partes = [];
-    if (nVisitas > 0) partes.push('as suas anotações da visita da semana (' + nVisitas + ')');
-    if (nCasos > 0) partes.push('os casos da Mesa de decisão (' + nCasos + '), com os fatos e as justificativas que você escreveu');
-    if (!partes.length) return '';
-    // Frase antiga preservada quando só há visita ("lê-las"); com a Mesa o plural muda.
-    return 'A cópia inclui ' + partes.join(' e ') + '. Quem tiver o arquivo consegue ' + (nCasos > 0 ? 'lê-los.' : 'lê-las.');
-}
-
 function exportarEstadoCompleto() {
     const _nVisitas = contarVisitas() + contarPalavrasVocab();
-    const _nCasos = contarCasosN4();
-    if ((_nVisitas > 0 || _nCasos > 0) && !confirm(textoAvisoCopia(_nVisitas, _nCasos) + '\n\nBaixar mesmo assim?')) return;
+    if (_nVisitas > 0 && !confirm('A cópia inclui as suas anotações da visita da semana (' + _nVisitas + '). Quem tiver o arquivo consegue lê-las.\n\nBaixar mesmo assim?')) return;
     try {
         const snapshot = JSON.parse(JSON.stringify(state));
         const payload = {
@@ -8309,7 +8243,7 @@ function renderizarTelaAjustes() {
         <p style="font-size: 0.9rem; color: var(--secondary); line-height: 1.45; margin-bottom: 12px;">
             Baixe uma cópia completa do que está neste aparelho ou restaure a partir de um arquivo. Tudo fica só no seu celular — nada é enviado para servidores.
         </p>
-        ${(contarVisitas() + contarPalavrasVocab() + contarCasosN4()) > 0 ? `<p style="font-size: 0.9rem; color: var(--secondary); line-height: 1.45; margin-bottom: 12px;">${_escHtmlObs(textoAvisoCopia(contarVisitas() + contarPalavrasVocab(), contarCasosN4()))}</p>` : ''}
+        ${(contarVisitas() + contarPalavrasVocab()) > 0 ? `<p style="font-size: 0.9rem; color: var(--secondary); line-height: 1.45; margin-bottom: 12px;">A cópia inclui as suas anotações da visita da semana (${contarVisitas() + contarPalavrasVocab()}). Quem tiver o arquivo consegue lê-las.</p>` : ''}
         <button type="button" class="btn-option" style="justify-content: flex-start;" onclick="exportarEstadoCompleto()">
             <span style="font-size: 1.3rem;">💾</span>
             <span>Baixar cópia de segurança</span>
@@ -18743,24 +18677,13 @@ function calcularTempoReserva(orc) {
 }
 
 /**
- * Mínimo existencial: valor legal por pessoa, com data de vigência.
- * O valor legal vive aqui no código (nunca no estado nem no backup). Se o STF/CMN mudar o valor,
- * ACRESCENTE uma linha nova a MINIMO_EXISTENCIAL_VIGENCIAS (ordem crescente de "desde"); não troque a antiga.
- * STF, 23/04/2026: o CMN deve estudar o valor ao menos uma vez por ano.
- * A data de início e o decreto vêm de fonte secundária ("confirmacao"): conferir no texto oficial.
- * O que a pessoa ajusta (gasto de saúde etc.) é orc.pisoAjustado; o valor legal continua visível ao lado.
+ * Piso do mínimo existencial como parâmetro versionado.
+ * - valorPorPessoa e dataVigencia vêm de state.n4.config.piso (ou fallback legal).
+ * - A pessoa pode ajustar o próprio piso (saúde / gasto extraordinário) via orc.pisoAjustado.
+ * - O valor legal continua sendo mostrado lado a lado.
+ * Nota de rodapé de produto: se o STF/CMN mudar o valor, atualize dataVigencia e valorPorPessoa;
+ * o código não hardcodeia o número fora do parâmetro.
  */
-const MINIMO_EXISTENCIAL_VIGENCIAS = [
-    { desde: '2023-06-19', valorPorPessoa: 600, fonte: 'Decreto 11.150/2022, com a alteração de 2023 (R$ 600 por pessoa)', conferidoEm: '2026-11-29', confirmacao: 'secundaria' }
-];
-
-function minimoExistencialParametro(dataISO) {
-    const d = String(dataISO || new Date().toISOString()).slice(0, 10);
-    let achada = MINIMO_EXISTENCIAL_VIGENCIAS[0];
-    MINIMO_EXISTENCIAL_VIGENCIAS.forEach(v => { if (v.desde <= d) achada = v; });
-    return achada;
-}
-
 function calcularMinimoExistencial(orc) {
     // 1. Renda total
     const renda = (orc.rendaDetalhe?.fontes || []).reduce((s, f) => s + (Number(f.valor) || 0), 0);
@@ -18781,15 +18704,24 @@ function calcularMinimoExistencial(orc) {
 
     const totalDividas = dividasFuturo + compromissos;
 
-    // 4. Piso: valor legal vigente × (titular + dependentes); a pessoa pode ajustar o seu
+    // 4. Piso: parâmetro (n4.config) + possível ajuste da pessoa
+    const n4 = (state && state.n4) ? _garantirStubN4(state.n4) : _garantirStubN4(null);
+    const cfgPiso = (n4.config && n4.config.piso) ? n4.config.piso : {
+        valorPorPessoa: 600,
+        dataVigencia: '2022-12-30',
+        fonte: 'Decreto 11.150/2022',
+        conferidoEm: '2026-11-30',
+        ajustavelPelaPessoa: true
+    };
     const numDependentes = Number(orc.rendaDetalhe?.dependentes) || 0;
     const totalPessoas = 1 + numDependentes;
-    const parametro = minimoExistencialParametro();
-    const valorPorPessoa = parametro.valorPorPessoa;
+    const valorPorPessoa = Number(cfgPiso.valorPorPessoa) || 600;
     const pisoLegal = valorPorPessoa * totalPessoas;
+
+    // Ajuste da pessoa (só se permitido e se ela informou)
     let pisoUsado = pisoLegal;
     let ajusteAplicado = false;
-    if (orc && typeof orc.pisoAjustado === 'number' && orc.pisoAjustado > 0) {
+    if (cfgPiso.ajustavelPelaPessoa && orc && typeof orc.pisoAjustado === 'number' && orc.pisoAjustado > 0) {
         pisoUsado = orc.pisoAjustado;
         ajusteAplicado = true;
     }
@@ -18807,9 +18739,9 @@ function calcularMinimoExistencial(orc) {
         pisoUsado: pisoUsado,           // o que a pessoa está usando (pode ser ajustado)
         ajusteAplicado: ajusteAplicado,
         valorPorPessoa: valorPorPessoa,
-        dataVigencia: parametro.desde,
-        fonte: parametro.fonte,
-        conferidoEm: parametro.conferidoEm,
+        dataVigencia: cfgPiso.dataVigencia || null,
+        fonte: cfgPiso.fonte || null,
+        conferidoEm: cfgPiso.conferidoEm || null,
         boletosBase: boletosBase,
         dividas: totalDividas,
         rendaTotal: renda,
@@ -26791,7 +26723,6 @@ function n4IncorporarMudanca(orc, mudId) {
         nome: m.nome,
         campos: m.campos || {}
     };
-    const planoAnterior = orc.planoPlanejado;   // plano do Simulador, se a pessoa já tinha um guardado
     orc.planoPlanejado = {
         mes: m.mesInicio,
         alteracoes: [JSON.parse(JSON.stringify(alteracao))],
@@ -26800,9 +26731,10 @@ function n4IncorporarMudanca(orc, mudId) {
         origemCenario: 'n4'
     };
     const res = _planoAplicar(orc, new Date().toISOString());
-    // devolve o slot como estava: o plano do Simulador, se havia, ou nada
-    if (planoAnterior !== undefined) orc.planoPlanejado = planoAnterior;
-    else delete orc.planoPlanejado;
+    // limpa o slot do plano para não confundir com plano do Simulador
+    if (orc.planoPlanejado && orc.planoPlanejado.origemCenario === 'n4') {
+        delete orc.planoPlanejado;
+    }
     m.statusIncorporacao = 'incorporada';
     m.incorporadaEm = new Date().toISOString();
     return { ok: true, res };
