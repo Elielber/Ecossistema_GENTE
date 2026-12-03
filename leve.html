@@ -1093,7 +1093,7 @@
             <button type="button" class="home-icon-btn" title="Ocultar valores" onclick="toggleOcultarValores()" aria-label="Ocultar valores" id="nav-btn-olho">
         <span id="nav-icon-olho">👁️</span>
     </button>
-    <button type="button" class="home-icon-btn" title="calculadora" onclick="abrirCalculadora()" aria-label="Calculadora" id="nav-btn-calculadora">
+    <button type="button" class="home-icon-btn" title="Calculadora" onclick="abrirCalculadora()" onpointerdown="calcCapturarCampoAlvo()" aria-label="Calculadora" id="nav-btn-calculadora">
                 <span id="nav-icon-calculadora">🧮</span>
             </button>
             
@@ -1360,10 +1360,12 @@
       
       <button onclick="calcDigitar('0')" style="grid-column: span 2;">0</button>
       <button onclick="calcDigitar(',')">,</button>
+      <button onclick="copiarResultado()" style="background:#2563eb;">📋</button>
     </div>
     
     <div class="calc-actions">
-      <button type="button" class="btn-calc-copiar" onclick="copiarResultado()">📋 Copiar Resultado</button>
+      <button type="button" class="btn-calc-copiar" onclick="calcUsarNoCampo()">⬇ Usar no campo</button>
+      
       <button type="button" class="btn-calc-fechar" onclick="fecharCalculadora()">Fechar</button>
     </div>
   </div>
@@ -22360,33 +22362,39 @@ function reconstruirSaldoHistorico(orc, opcoes) {
         return { temAncora: false, pontos: [], motivo: 'sem_estoque_operacional' };
     }
 
-    const ancoras = [];
-    (orc.custodias || []).forEach(c => {
-        if (_custodiaEhReserva(c)) return;
-        const hist = c.historicoReconciliacoes || [];
-        if (hist.length === 0) return;
-        let maisRecente = hist[0];
-        for (let i = 1; i < hist.length; i++) {
-            if (new Date(hist[i].data) > new Date(maisRecente.data)) maisRecente = hist[i];
-        }
-        ancoras.push({
-            custodiaId: c.id,
-            data: maisRecente.data,
-            campo: maisRecente.campo
+    const custodiasOp = (orc.custodias || []).filter(c => {
+        if (!c || _custodiaEhReserva(c)) return false;
+        const tipo = (typeof TIPOS_CUSTODIA !== 'undefined' && TIPOS_CUSTODIA[c.tipo]) ? TIPOS_CUSTODIA[c.tipo] : {};
+        return !tipo.temFatura;
+    });
+    const idsOp = new Set(custodiasOp.map(c => c.id));
+
+    // data (YYYY-MM-DD) -> Map(custodiaId -> valorNovo) só campo saldo
+    const reconsPorDia = {};
+    custodiasOp.forEach(c => {
+        (c.historicoReconciliacoes || []).forEach(h => {
+            if (!h || h.campo !== 'saldo') return;
+            const ds = String(h.data || '').split('T')[0];
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(ds)) return;
+            if (!reconsPorDia[ds]) reconsPorDia[ds] = new Map();
+            // mantém a mais recente do dia (ISO lexicográfico)
+            const prev = reconsPorDia[ds].get(c.id);
+            if (!prev || String(h.data) > String(prev.data)) {
+                reconsPorDia[ds].set(c.id, h);
+            }
         });
     });
 
     const registros = (orc.historicoRegistros || []).filter(r => !r.anulado);
-    const dataAncoras = new Set(ancoras.map(a => String(a.data || '').split('T')[0]));
-
     const pontos = [];
     const dataHojeStr = _chaveDataLocal(hoje);
-
     let saldoCorrente = estoque;
+    let usouAncora = false;
+
     pontos.push({
         data: dataHojeStr,
         saldo: saldoCorrente,
-        ancora: dataAncoras.has(dataHojeStr)
+        ancora: !!reconsPorDia[dataHojeStr]
     });
 
     for (let i = 1; i <= diasAtras; i++) {
@@ -22394,28 +22402,42 @@ function reconstruirSaldoHistorico(orc, opcoes) {
         dia.setDate(hoje.getDate() - i);
         const diaStr = _chaveDataLocal(dia);
 
+        const mapaRec = reconsPorDia[diaStr];
+        const ancoraCompleta = mapaRec && idsOp.size > 0 &&
+            custodiasOp.every(c => mapaRec.has(c.id));
+
         let net = 0;
         registros.forEach(r => {
             if (!r.data) return;
             if (String(r.data).split('T')[0] !== diaStr) return;
+            // Com âncora completa o saldo do dia é o reconciliado; não desconta de novo o ajuste.
+            if (ancoraCompleta && r.tipo === 'ajuste_conciliacao' && r.campo === 'saldo') return;
             net += _efeitoEstoqueRegistro(r);
         });
 
         saldoCorrente -= net;
+
+        if (ancoraCompleta) {
+            let soma = 0;
+            mapaRec.forEach(h => { soma += Number(h.valorNovo) || 0; });
+            saldoCorrente = soma;
+            usouAncora = true;
+        }
+
         pontos.push({
             data: diaStr,
             saldo: saldoCorrente,
-            ancora: dataAncoras.has(diaStr)
+            ancora: !!mapaRec
         });
     }
 
     pontos.reverse();
 
     return {
-        temAncora: ancoras.length > 0,
+        temAncora: usouAncora,
         pontos: pontos,
-        ancoras: ancoras,
-        confianca: ancoras.length > 0 ? 'ancorada' : 'reconstruida'
+        ancoras: Object.keys(reconsPorDia).map(ds => ({ data: ds, n: reconsPorDia[ds].size })),
+        confianca: usouAncora ? 'ancorada' : 'reconstruida'
     };
 }
 
@@ -24361,7 +24383,7 @@ function _renderizarSimuladorDatasOriginal() {
     const diasAtras = 14;
     const diasFrente = 30;
     const historico = reconstruirSaldoHistorico(orc, { diasAtras });
-    const fluxoAtual = projetarFluxo(orc, { dias: diasFrente, semPlano: true }); // Simulador compara cenários com a repetição do mês atual
+    const fluxoAtual = projetarFluxo(orc, { dias: diasFrente }); // Simulador compara cenários com a repetição do mês atual
 
     const cen = _garantirCenarioAlisamento();
     const protegerSaldoSim = cen.protegerSaldoSimulador !== null
@@ -25179,10 +25201,11 @@ function simularCenario(orc, overrides) {
             if (overrides.ajustarCustodia.faturaAcumulada !== undefined) cust.faturaAcumulada = overrides.ajustarCustodia.faturaAcumulada;
         }
     }
-    const opcoesFluxo = { semPlano: true }; // cenário do Simulador: não mistura com o plano já gravado
-    if (overrides.dias !== undefined) opcoesFluxo.dias = overrides.dias;
-    if (overrides.inicio !== undefined) opcoesFluxo.inicio = overrides.inicio;
-    const fluxo = projetarFluxo(clone, opcoesFluxo);
+    const opcoesFluxo = {};
+if (overrides.semPlano === true) opcoesFluxo.semPlano = true;
+if (overrides.dias !== undefined) opcoesFluxo.dias = overrides.dias;
+if (overrides.inicio !== undefined) opcoesFluxo.inicio = overrides.inicio;
+const fluxo = projetarFluxo(clone, opcoesFluxo);
     const projCustodias = {};
     (clone.custodias || []).forEach(c => { projCustodias[c.id] = projetarCustodia(clone, c.id, opcoesFluxo); });
     return { fluxo: fluxo, custodias: projCustodias, overridesAplicados: overrides };
@@ -27897,11 +27920,150 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 /* ==========================================
+   SOMENTE CALCULADORA NOS 4 CAMPOS
+   ========================================== */
+const CALC_SO_CALCULADORA_IDS = new Set([
+  'input-renda-valor',
+  'input-fortaleza-valor',
+  'input-vida-valor',
+  'input-futuro-valor'
+]);
+
+function _calcInibirTeclado(el) {
+  if (!el || !CALC_SO_CALCULADORA_IDS.has(el.id)) return;
+  if (el.dataset.calcTecladoInibido === '1') return;
+  el.dataset.calcTecladoInibido = '1';
+
+  // 1. Bloqueia teclado nativo (iOS, Android, desktop)
+  el.setAttribute('readonly', 'readonly');
+  el.setAttribute('inputmode', 'none');
+  el.setAttribute('autocomplete', 'off');
+  el.setAttribute('autocorrect', 'off');
+  el.setAttribute('spellcheck', 'false');
+
+  // 2. Bloqueia colar/arrastar (só a calculadora pode preencher)
+  ['paste', 'cut', 'drop'].forEach(function (evt) {
+    el.addEventListener(evt, function (e) { e.preventDefault(); });
+  });
+
+  // 3. Bloqueia digitação por teclado físico, mas deixa navegar/copiar
+  el.addEventListener('keydown', function (e) {
+    const permitidas = ['Tab', 'Escape', 'Enter',
+      'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'];
+    if (permitidas.indexOf(e.key) !== -1) return;
+    if (e.ctrlKey || e.metaKey) return; // deixa Ctrl+C
+    e.preventDefault();
+  });
+}
+
+function _calcAplicarEmTodos() {
+  CALC_SO_CALCULADORA_IDS.forEach(function (id) {
+    const el = document.getElementById(id);
+    if (el) _calcInibirTeclado(el);
+  });
+}
+
+_calcAplicarEmTodos();
+document.addEventListener('DOMContentLoaded', _calcAplicarEmTodos);
+
+// Inputs podem ser recriados pelo app; observer leve com debounce
+(function () {
+  let agendado = false;
+  function aplicar() {
+    if (agendado) return;
+    agendado = true;
+    setTimeout(function () { agendado = false; _calcAplicarEmTodos(); }, 50);
+  }
+  if (document.body) {
+    new MutationObserver(aplicar).observe(document.body, { childList: true, subtree: true });
+  } else {
+    document.addEventListener('DOMContentLoaded', function () {
+      new MutationObserver(aplicar).observe(document.body, { childList: true, subtree: true });
+    });
+  }
+})();
+
+/* ==========================================
    CALCULADORA SIMPLES (COPIA E COLA)
    ========================================== */
 let calcValorAtual = '0';
+let calcCampoAlvo = null; // último input elegível (sobrevive à perda de foco do clique)
+// N1: ao focar renda/base/vida/futuro, abre a calculadora
+const CALC_ABRIR_AUTO_IDS = new Set([
+  'input-renda-valor',
+  'input-fortaleza-valor',
+  'input-vida-valor',
+  'input-futuro-valor'
+]);
+let _calcAutoIgnorarFocus = false; // evita reabrir ao devolver o foco depois de "Usar no campo"
+
+/** Atualiza o alvo se o elemento for um campo que aceita valor. */
+function calcCapturarCampoAlvo(el) {
+  const a = el || document.activeElement;
+  if (!a || (a.tagName !== 'INPUT' && a.tagName !== 'TEXTAREA')) return;
+  if (a.disabled) return;
+
+  // readonly é permitido APENAS nos campos exclusivos da calculadora
+  if (a.readOnly && !CALC_SO_CALCULADORA_IDS.has(a.id)) return;
+
+  const elegivel =
+    CALC_SO_CALCULADORA_IDS.has(a.id) ||                      // <- novo
+    (typeof _campoContaEhAlvo === 'function' && _campoContaEhAlvo(a)) ||
+    a.type === 'number' ||
+    a.getAttribute('inputmode') === 'decimal' ||
+    a.dataset.conta === '1' ||
+    /valor|saldo|limite|renda|preco|quant/i.test(a.id || '') ||
+    /valor|saldo|limite|renda|preco|quant/i.test(a.name || '');
+
+  if (elegivel) calcCampoAlvo = a;
+}
+
+// Sempre que um campo ganha foco, memoriza (resolve o clique no ícone 🧮)
+document.addEventListener('focusin', function (e) {
+  const el = e.target;
+  calcCapturarCampoAlvo(el);
+
+  if (!el || !CALC_ABRIR_AUTO_IDS.has(el.id)) return;
+  if (_calcAutoIgnorarFocus) return;
+
+  const nivel = (state && state.orcamento && state.orcamento.nivel) || 1;
+  if (nivel !== 1) return; // só N1
+
+  const modal = document.getElementById('modal-calculadora');
+  if (modal && modal.style.display === 'flex') return; // já aberta
+
+  // Deixa o foco registrar o alvo e abre em seguida
+  setTimeout(function () {
+    if (_calcAutoIgnorarFocus) return;
+    if (document.getElementById('modal-calculadora').style.display === 'flex') return;
+    abrirCalculadora();
+  }, 0);
+});
+
+function _calcResultadoNumero() {
+  const t = String(calcValorAtual || '').trim();
+  if (!t || t === 'Erro') return null;
+  if (/^-?\d+([.,]\d+)?$/.test(t)) {
+    return parseFloat(t.replace(',', '.'));
+  }
+  try {
+    let expressaoLimpa = t.replace(/,/g, '.');
+    if (!/^[0-9+\-*/.]+$/.test(expressaoLimpa)) return null;
+    const r = eval(expressaoLimpa);
+    if (typeof r !== 'number' || !isFinite(r)) return null;
+    return Math.round(r * 100) / 100;
+  } catch (e) {
+    return null;
+  }
+}
+
+function _calcFormatarResultado(n) {
+  return Number(n).toFixed(2).replace('.', ',');
+}
 
 function abrirCalculadora() {
+  // Reforço: tenta de novo (em geral o foco já foi pro botão; o alvo vem do focusin)
+  calcCapturarCampoAlvo();
   document.getElementById('modal-calculadora').style.display = 'flex';
   calcValorAtual = '0';
   document.getElementById('calc-display').innerText = calcValorAtual;
@@ -27916,24 +28078,17 @@ function calcDigitar(tecla) {
 
   if (tecla === 'C') {
     calcValorAtual = '0';
-  } 
-  else if (tecla === '=') {
+  } else if (tecla === '=') {
     try {
-      // Substitui vírgula por ponto para o cálculo funcionar
       let expressaoLimpa = calcValorAtual.replace(/,/g, '.');
-      
-      // Evita que o eval execute códigos maliciosos (segurança básica)
       if (/^[0-9+\-*/.]+$/.test(expressaoLimpa)) {
         let resultado = eval(expressaoLimpa);
-        // Limita a 2 casas decimais e troca ponto por vírgula
         calcValorAtual = Number(resultado).toFixed(2).replace('.', ',');
       }
     } catch (e) {
       calcValorAtual = 'Erro';
     }
-  } 
-  else {
-    // Se o valor atual é '0' ou 'Erro', substitui. Senão, concatena.
+  } else {
     if (calcValorAtual === '0' || calcValorAtual === 'Erro') {
       calcValorAtual = tecla;
     } else {
@@ -27944,7 +28099,95 @@ function calcDigitar(tecla) {
   display.innerText = calcValorAtual;
 }
 
+function copiarResultado() {
+  const n = _calcResultadoNumero();
+  if (n === null) {
+    if (typeof mostrarToast === 'function') mostrarToast('Faça a conta e toque em = antes de copiar.');
+    else alert('Faça a conta e toque em = antes de copiar.');
+    return;
+  }
+  const texto = _calcFormatarResultado(n);
+  const ok = () => {
+    if (typeof mostrarToast === 'function') mostrarToast('Resultado copiado: ' + texto);
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(texto).then(ok).catch(() => _calcCopiarFallback(texto, ok));
+  } else {
+    _calcCopiarFallback(texto, ok);
+  }
+}
 
+function _calcCopiarFallback(texto, cb) {
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = texto;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    if (cb) cb();
+  } catch (e) {
+    if (typeof mostrarToast === 'function') mostrarToast('Não foi possível copiar. Anote: ' + texto);
+    else alert('Não foi possível copiar. Anote: ' + texto);
+  }
+}
+
+/** Preenche o último campo memorizado e fecha a calculadora. */
+function calcUsarNoCampo() {
+  const n = _calcResultadoNumero();
+  if (n === null) {
+    if (typeof mostrarToast === 'function') mostrarToast('Faça a conta e toque em = antes de usar.');
+    else alert('Faça a conta e toque em = antes de usar.');
+    return;
+  }
+  const texto = _calcFormatarResultado(n);
+
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(texto).catch(() => {});
+  }
+
+  const el = calcCampoAlvo;
+  if (!el || !document.body.contains(el)) {
+    if (typeof mostrarToast === 'function') {
+      mostrarToast('Resultado copiado. Toque no campo de valor e cole, ou foque o campo antes de abrir a calculadora.');
+    } else {
+      alert('Resultado copiado: ' + texto);
+    }
+    fecharCalculadora();
+    return;
+  }
+
+  if (el.type === 'number') {
+    el.value = String(n);
+  } else {
+    el.value = texto;
+  }
+  try {
+    el.dataset.contaResultado = String(n);
+    delete el.dataset.contaTexto;
+  } catch (_) {}
+
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+  el.dispatchEvent(new Event('change', { bubbles: true }));
+
+  _calcAutoIgnorarFocus = true;
+  fecharCalculadora();
+
+  try {
+    el.focus();
+    if (typeof el.setSelectionRange === 'function' && el.type !== 'number') {
+      const len = String(el.value).length;
+      el.setSelectionRange(len, len);
+    }
+  } catch (_) {}
+
+  setTimeout(function () { _calcAutoIgnorarFocus = false; }, 400);
+
+  if (typeof mostrarToast === 'function') mostrarToast('Resultado no campo: ' + texto);
+}
 
 </script>
 </body>
