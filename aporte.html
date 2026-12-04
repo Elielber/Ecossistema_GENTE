@@ -5,6 +5,13 @@
 .bline{display:grid;grid-template-columns:minmax(0,2fr) minmax(90px,1fr) auto;gap:8px;margin:6px 0;align-items:center}
 .bline input{min-width:0}
 @media(max-width:520px){.bline{grid-template-columns:1fr 1fr}.bline button{grid-column:1/-1;justify-self:start}}
+.mseg{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;max-width:100%}
+.mseg button{flex:1;min-width:0;min-height:44px;padding:8px 12px;background:var(--surface);color:var(--ink);border:0;font:inherit;font-weight:600;cursor:pointer}
+.mseg button+button{border-left:1px solid var(--line)}
+.mseg button.on{background:var(--accent);color:var(--accent-ink)}
+.mseg button:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+.xrow{display:grid;grid-template-columns:repeat(var(--n,2),minmax(0,1fr)) auto;gap:8px;margin-top:8px;align-items:center}
+@media (max-width:760px){.xrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.xrow input:first-child{grid-column:1/-1}}
 </style></head><body>
 <title>Aporte</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -581,8 +588,163 @@ function isoOf(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'
 function todayISO(){return isoOf(new Date());}
 const BGRUPOS=[['terceiros','Serviços de terceiros','Ex.: jurista, contador, auditoria de segurança, design'],['material','Materiais e equipamentos','Ex.: aparelhos de teste, licenças, hospedagem'],['viagens','Viagens e eventos','Ex.: deslocamentos do piloto com usuários'],['outros','Outros custos','Ex.: taxas de publicação, seguros']];
 const bgBlank=()=>({encargos:'',contingencia:'',contraValor:'',contraDesc:'',varLow:'',varHigh:'',lines:[]});
+/* ---------- modelos de relatório: aporte público e aporte privado ---------- */
+const MODELOS={
+  publico:{nome:'Aporte público',
+    desc:'Para edital, chamada ou fomento de órgão público. Organiza o pedido como plano de trabalho: justificativa, metas com comprovação, equipe, cronograma físico-financeiro e prestação de contas.',
+    hero:'Plano de trabalho para fomento público', doc:'Plano de trabalho para fomento público', ask:'Recurso solicitado',
+    proposta:'Plano de trabalho', marcos:'Cronograma físico-financeiro', riscos:'Riscos, premissas e conformidade',
+    marcosHint:'Cada marco é uma entrega verificável com evidência objetiva. O percentual é uma sugestão de desembolso proporcional ao esforço do pacote; ajuste conforme o instrumento firmado.',
+    shareLbl:'do recurso', aceite:'órgão de fomento',
+    m0:'Confirmação do nível atual, escopo do plano de trabalho e plano de evidências. Desembolso inicial conforme o instrumento firmado.',
+    riscoExtra:[['Rubricas e vedações','As regras do edital ou do instrumento prevalecem sobre as estimativas deste aplicativo. Adeque rubricas, limites e vedações antes de submeter.'],['Rastreabilidade','Cada despesa deve poder ser ligada a uma rubrica e a um pacote de trabalho para a prestação de contas.']],
+    nota:'Este documento organiza as informações do projeto, mas não substitui o formulário nem as regras do edital ou do órgão de fomento.'},
+  privado:{nome:'Aporte privado',
+    desc:'Para investidor, empresa ou parceiro que financia o projeto esperando retorno. Organiza o pedido como proposta de investimento: mercado, tração, retorno, riscos e liberação em parcelas por marco.',
+    hero:'Proposta de investimento privado', doc:'Proposta de investimento', ask:'Investimento solicitado',
+    proposta:'Proposta de investimento', marcos:'Marcos e liberação em parcelas', riscos:'Riscos, premissas e governança',
+    marcosHint:'Em cada marco o investidor confere evidências objetivas antes de liberar a parcela. O percentual é uma sugestão de liberação proporcional ao esforço do pacote (ajustável no acordo).',
+    shareLbl:'do aporte', aceite:'investidor',
+    m0:'Confirmação do nível atual, escopo do aporte e plano de evidências. Liberação inicial conforme acordo.',
+    riscoExtra:[['Liberação em parcelas','Cada parcela depende da evidência do marco correspondente, conforme acordo com o investidor.']],
+    nota:'Condições comerciais (participação, retorno, garantias) não constam deste relatório e são definidas em acordo entre as partes.'}
+};
+const EXT={
+  publico:{
+    texts:[
+      ['justif','Justificativa e enquadramento','Por que o projeto merece apoio público? A que política, programa ou chamada ele se liga?',4],
+      ['impacto','Impacto esperado','Impacto social, econômico, tecnológico ou ambiental, e para quem.',4],
+      ['prestacao','Prestação de contas e acompanhamento','Como a execução e os gastos serão registrados e informados ao órgão de fomento.',3],
+      ['conform','Conformidade e documentos','Regularidade do proponente, certidões, licenças, propriedade intelectual e tudo o que o edital exigir.',3]],
+    lists:[
+      {k:'metas',titulo:'Metas e forma de comprovação',max:10,cols:[['meta','Meta','Meta mensurável'],['comp','Como será comprovada','Relatório, teste, ata, link…']]},
+      {k:'equipe',titulo:'Equipe executora',max:15,cols:[['nome','Nome ou perfil','Nome ou perfil'],['vinc','Vínculo','Vínculo'],['horas','Horas/semana','Horas/sem.']]}],
+    secs:[
+      {pos:'a',titulo:'Justificativa e impacto',texts:['justif','impacto'],lists:[]},
+      {pos:'d',titulo:'Metas e forma de comprovação',texts:[],lists:['metas']},
+      {pos:'d',titulo:'Equipe executora',texts:[],lists:['equipe']},
+      {pos:'d',titulo:'Prestação de contas e conformidade',texts:['prestacao','conform'],lists:[]}],
+    ready:[['justif','Justificativa e enquadramento descritos','mínimo'],['metas','Ao menos uma meta com forma de comprovação','mínimo'],
+      ['impacto','Impacto esperado descrito','recomendado'],['equipe','Equipe executora informada','recomendado'],
+      ['prestacao','Prestação de contas descrita','recomendado'],['conform','Conformidade e documentos descritos','recomendado']]},
+  privado:{
+    texts:[
+      ['mercado','Mercado e oportunidade','Quem paga, quanto vale o problema, quem já atende hoje e por que agora?',4],
+      ['modelo','Modelo de negócio','Como o projeto gera receita ou economia?',3],
+      ['tracao','Tração e validações','Pilotos, clientes, usuários, cartas de intenção, números reais.',3],
+      ['retorno','Retorno esperado e uso dos recursos','O que o investidor ganha e como o recurso é aplicado.',4],
+      ['riscos','Principais riscos e mitigação','Técnicos, de mercado, regulatórios e de equipe.',4],
+      ['governanca','Governança e relatos ao investidor','Frequência dos relatos, decisões que dependem do investidor e quem acompanha.',3]],
+    lists:[],
+    secs:[
+      {pos:'a',titulo:'Mercado, modelo e tração',texts:['mercado','modelo','tracao'],lists:[]},
+      {pos:'d',titulo:'Retorno e uso dos recursos',texts:['retorno'],lists:[]},
+      {pos:'d',titulo:'Riscos de negócio e governança com o investidor',texts:['riscos','governanca'],lists:[]}],
+    ready:[['mercado','Mercado e oportunidade descritos','mínimo'],['retorno','Retorno esperado e uso dos recursos descritos','mínimo'],
+      ['modelo','Modelo de negócio descrito','recomendado'],['tracao','Tração ou validações informadas','recomendado'],
+      ['riscos','Riscos e mitigação descritos','recomendado'],['governanca','Governança e relatos ao investidor descritos','recomendado']]}
+};
+const MODELO_ORDEM=['publico','privado'];
+function extBlankOf(m){
+  const o={};EXT[m].texts.forEach(t=>o[t[0]]='');EXT[m].lists.forEach(l=>o[l.k]=[]);return o;
+}
+function extBlank(){const o={};MODELO_ORDEM.forEach(m=>o[m]=extBlankOf(m));return o;}
+function extNorm(e0){
+  const e=(e0&&typeof e0==='object')?e0:{}, t=x=>String(x==null?'':x), out={};
+  MODELO_ORDEM.forEach(m=>{
+    const s=(e[m]&&typeof e[m]==='object')?e[m]:{}, o={};
+    EXT[m].texts.forEach(x=>o[x[0]]=t(s[x[0]]));
+    EXT[m].lists.forEach(l=>{
+      o[l.k]=(Array.isArray(s[l.k])?s[l.k]:[]).slice(0,l.max).map(r=>{const q={};l.cols.forEach(c=>q[c[0]]=t(r&&r[c[0]]));return q;});
+    });
+    out[m]=o;
+  });
+  return out;
+}
+function extOf(m){
+  const s=(S.ext&&S.ext[m])||extBlankOf(m), o={};
+  EXT[m].texts.forEach(x=>o[x[0]]=String(s[x[0]]==null?'':s[x[0]]).trim());
+  EXT[m].lists.forEach(l=>{
+    o[l.k]=(s[l.k]||[]).map(r=>{const q={};l.cols.forEach(c=>q[c[0]]=String(r[c[0]]==null?'':r[c[0]]).trim());return q;})
+      .filter(r=>l.cols.some(c=>r[c[0]]));
+  });
+  return o;
+}
+function extHas(m,k){
+  const X=extOf(m), v=X[k];
+  return Array.isArray(v)?v.length>0:!!v;
+}
+function extMissing(){
+  const m=S.model;
+  return EXT[m].ready.filter(x=>x[2]==='mínimo'&&!extHas(m,x[0])).map(x=>x[1]);
+}
+function extSecs(pos){
+  const m=S.model, E=EXT[m], X=extOf(m), out=[];
+  E.secs.filter(s=>s.pos===pos).forEach(s=>{
+    const blocks=s.texts.map(k=>[E.texts.find(t=>t[0]===k)[1],X[k]]).filter(b=>b[1]);
+    const lists=s.lists.map(k=>{const L=E.lists.find(l=>l.k===k);return {titulo:L.titulo,cols:L.cols.map(c=>c[1]),keys:L.cols.map(c=>c[0]),rows:X[k]};}).filter(l=>l.rows.length);
+    if(blocks.length||lists.length) out.push({titulo:s.titulo,blocks,lists});
+  });
+  return out;
+}
+function extTableHtml(l,cls){
+  return '<div style="overflow-x:auto"><table'+(cls?' class="'+cls+'"':'')+'><thead><tr>'+l.cols.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'
+    +l.rows.map(r=>'<tr>'+l.keys.map(k=>'<td>'+esc(r[k]||'—')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+}
+function extScreenHtml(pos,H){
+  return extSecs(pos).map(s=>{
+    let h='<div class="card"><h2>'+H(s.titulo)+'</h2>';
+    s.blocks.forEach((b,i)=>{h+='<p class="label" style="margin-top:'+(i?14:8)+'px">'+esc(b[0])+'</p><p class="pre">'+esc(b[1])+'</p>';});
+    s.lists.forEach(l=>{h+=extTableHtml(l,'report-table');});
+    return h+'</div>';
+  }).join('');
+}
+function extDocHtml(pos,H){
+  return extSecs(pos).map(s=>{
+    let h='<h2>'+H(s.titulo)+'</h2>';
+    s.blocks.forEach(b=>{h+='<div class="lb">'+esc(b[0])+'</div><p class="pre">'+esc(b[1])+'</p>';});
+    s.lists.forEach(l=>{h+=extTableHtml(l,'');});
+    return h;
+  }).join('');
+}
+function extDocMd(pos,H){
+  return extSecs(pos).map(s=>{
+    let md='## '+H(s.titulo)+'\n\n';
+    s.blocks.forEach(b=>{md+='**'+b[0]+'**\n\n'+b[1]+'\n\n';});
+    s.lists.forEach(l=>{
+      md+='| '+l.cols.join(' | ')+' |\n|'+l.cols.map(()=>'---').join('|')+'|\n';
+      l.rows.forEach(r=>{md+='| '+l.keys.map(k=>mdc(r[k]||'—')).join(' | ')+' |\n';});
+      md+='\n';
+    });
+    return md;
+  }).join('');
+}
+function modelSelHtml(){
+  return '<div class="mseg" role="radiogroup" aria-label="Modelo de relatório">'+MODELO_ORDEM.map(k=>
+    '<button type="button" role="radio" aria-checked="'+(S.model===k)+'" class="'+(S.model===k?'on':'')+'" data-act="model" data-m="'+k+'">'+esc(MODELOS[k].nome)+'</button>').join('')+'</div>';
+}
+function modelCardHtml(){
+  return '<div class="card"><h2>Modelo de relatório</h2><p class="hint">Escolha para quem o relatório é escrito. Os dados do projeto, a avaliação STRL, o plano e o orçamento são os mesmos nos dois modelos; muda a estrutura do relatório e os campos específicos mais abaixo. Você pode trocar a qualquer momento.</p>'
+    +'<div style="margin-top:12px">'+modelSelHtml()+'</div><p class="note" style="margin-top:10px">'+esc(MODELOS[S.model].desc)+'</p></div>';
+}
+function extCardHtml(){
+  const m=S.model, E=EXT[m], M=MODELOS[m], X=S.ext[m];
+  let h='<div class="card"><h2>Informações para o '+esc(M.nome.toLowerCase())+'</h2><p class="hint">Estes campos só aparecem no relatório deste modelo. Se você trocar de modelo, o que escreveu aqui fica guardado.</p><div class="stack" style="margin-top:12px">';
+  E.texts.forEach(t=>{h+='<label class="field"><span>'+esc(t[1])+'</span><textarea data-ext="'+t[0]+'" rows="'+t[3]+'" placeholder="'+esc(t[2])+'">'+esc(X[t[0]]||'')+'</textarea></label>';});
+  h+='</div>';
+  E.lists.forEach(l=>{
+    h+='<h3 style="margin-top:16px">'+esc(l.titulo)+'</h3><div id="xl-'+l.k+'">';
+    (X[l.k]||[]).forEach((row,i)=>{
+      h+='<div class="xrow" style="--n:'+l.cols.length+'">'+l.cols.map(c=>'<input type="text" data-extl="'+l.k+':'+i+':'+c[0]+'" value="'+esc(row[c[0]]||'')+'" placeholder="'+esc(c[2])+'" aria-label="'+esc(c[1])+' '+(i+1)+'">').join('')
+        +'<button class="btn ghost sm" data-act="ext-del" data-k="'+l.k+'" data-i="'+i+'">Remover</button></div>';
+    });
+    h+='</div><div class="tools"><button class="btn sm" data-act="ext-add" data-k="'+l.k+'"'+((X[l.k]||[]).length>=l.max?' disabled':'')+'>Adicionar</button></div>';
+  });
+  return h+'</div>';
+}
+
 function blank(name){
-  return {v:1,name:name||'Meu projeto',example:false,factor:1,avail:'100',budget:bgBlank(),
+  return {v:1,name:name||'Meu projeto',example:false,model:'privado',ext:extBlank(),factor:1,avail:'100',budget:bgBlank(),
     costHour:0, hoursDay:8, teamSize:3, teamByLevel:{}, limits:{deadline:'',budget:'',maxTeam:''},
     prio:['escopo','tempo','custo','equipe'], startDate:todayISO(),
     desc:{owner:'',problem:'',solution:'',audience:'',gain:'',ind:[]},
@@ -604,7 +766,12 @@ function example(){
   items[key('6.3','P')]=evOk('Lista de limitações conhecidas v1.');
   items[key('6.4','c3')]={...evOk('Medições de carga iniciais.'),s:'parcial',res:'inconclusivo'};
   const sd=todayISO(), dl=isoOf(addWorkingDays(nextWorkingDay(parseISO(sd)),8));
-  return {v:1,name:'Triagem Clínica (exemplo fictício)',example:true,factor:1,avail:'100',
+  const ext=extBlank();
+  Object.assign(ext.publico,{justif:'Chamada de apoio à saúde digital em unidades públicas de urgência (exemplo fictício). O projeto reduz a espera de pacientes de baixo risco e apoia a decisão da enfermagem.',impacto:'Menor tempo de espera nos horários de pico e classificação de risco mais uniforme entre plantões (exemplo fictício).',prestacao:'Relatório trimestral com evidências dos marcos e planilha de gastos por rubrica (exemplo fictício).',conform:'Certidões do proponente e termo de uso de dados de saúde conforme a chamada (exemplo fictício).',
+    metas:[{meta:'Classificação de risco validada em ambiente simulado',comp:'Relatório de testes com cenários clínicos'},{meta:'Integração com o prontuário em homologação',comp:'Ata de aceite da TI da unidade'}],
+    equipe:[{nome:'Desenvolvedor sênior (exemplo)',vinc:'CLT',horas:'30'},{nome:'Enfermeira especialista (exemplo)',vinc:'Servidora',horas:'6'}]});
+  Object.assign(ext.privado,{mercado:'Unidades de urgência privadas perdem pacientes e receita pela espera longa (exemplo fictício). Hoje a triagem é manual e varia entre plantões.',modelo:'Assinatura mensal por unidade, com cobrança por leito ativo (exemplo fictício).',tracao:'Um piloto com 3 enfermeiras e carta de intenção de uma rede de clínicas (exemplo fictício).',retorno:'Receita recorrente a partir do piloto com usuários; o recurso cobre a validação em simulador e a integração com o prontuário (exemplo fictício).',riscos:'Risco regulatório sobre apoio à decisão clínica; mitigado com validação por especialista (exemplo fictício).',governanca:'Relato quinzenal ao investidor e decisão conjunta a cada marco (exemplo fictício).'});
+  return {v:1,name:'Triagem Clínica (exemplo fictício)',example:true,model:'privado',ext,factor:1,avail:'100',
     budget:{encargos:'',contingencia:'10',contraValor:'2000',contraDesc:'Horas da equipe própria (exemplo)',varLow:'',varHigh:'',lines:[
       {id:'b1',g:'terceiros',nome:'Revisão jurídica (exemplo)',valor:'4000'},
       {id:'b2',g:'material',nome:'Aparelhos de teste (exemplo)',valor:'3000'},
@@ -638,6 +805,8 @@ function norm(o){
   s.budget={encargos:tx(b0.encargos),contingencia:tx(b0.contingencia),contraValor:tx(b0.contraValor),contraDesc:tx(b0.contraDesc),varLow:tx(b0.varLow),varHigh:tx(b0.varHigh),
     lines:(Array.isArray(b0.lines)?b0.lines:[]).slice(0,60).map(l=>({id:tx(l&&l.id)||uid(),g:['terceiros','material','viagens','outros'].includes(l&&l.g)?l.g:'outros',nome:tx(l&&l.nome),valor:tx(l&&l.valor)}))};
   s.avail=tx(o.avail==null?'100':o.avail);
+  s.model=MODELOS[o.model]?o.model:'privado';
+  s.ext=extNorm(o.ext);
   s.v=1;return s;
 }
 let S=(function(){
@@ -848,7 +1017,7 @@ function tabMarks(){
     avaliacao:hasAnyEvidence(),
     painel:true,
     plano:r.lvl>=9||!!(plan&&plan.nextPhase),
-    relatorio:!!(D.problem&&D.gain&&hasAnyEvidence())
+    relatorio:!!(D.problem&&D.gain&&hasAnyEvidence())&&extMissing().length===0
   };
 }
 function updateTabMarks(){
@@ -874,15 +1043,17 @@ function evidenceRows(maxLvl){
 function renderReady(){
   const el=$('#ready'); if(!el) return;
   const D=descOf();
+  const E=EXT[S.model], mx=E.ready.map(x=>[extHas(S.model,x[0]),x[1],x[2]]);
   const items=[
     [!!D.problem,'Problema ou oportunidade descrito','mínimo'],
     [!!D.gain,'Ganho esperado com o aporte descrito','mínimo'],
-    [hasAnyEvidence(),'Avaliação STRL com critérios marcados','mínimo'],
+    [hasAnyEvidence(),'Avaliação STRL com critérios marcados','mínimo']]
+    .concat(mx.filter(x=>x[2]==='mínimo'),[
     [!!D.solution,'Solução proposta descrita','recomendado'],
     [D.ind.length>0,'Ao menos um indicador de ganho','recomendado'],
-    [costDay()>0,'Custo por hora informado no menu','recomendado']];
+    [costDay()>0,'Custo por hora informado no menu','recomendado']],mx.filter(x=>x[2]!=='mínimo'));
   const req=items.filter(x=>x[2]==='mínimo'), okReq=req.filter(x=>x[0]).length;
-  el.innerHTML='<h2>Prontidão do relatório</h2><p class="hint">'+(okReq===req.length?'O mínimo para o relatório está completo.':okReq+' de '+req.length+' itens do mínimo completos.')+'</p><ul class="ready">'
+  el.innerHTML='<h2>Prontidão do relatório · '+esc(MODELOS[S.model].nome)+'</h2><p class="hint">'+(okReq===req.length?'O mínimo para o relatório está completo.':okReq+' de '+req.length+' itens do mínimo completos.')+'</p><ul class="ready">'
     +items.map(x=>'<li class="'+(x[0]?'on':'off')+'"><span class="mk">'+(x[0]?'✓':'○')+'</span><span>'+x[1]+' <small>'+x[2]+'</small></span></li>').join('')+'</ul>'
     +'<div class="tools"><button class="btn sm" data-act="goto-tab" data-tab="avaliacao">Ir para Avaliação →</button> <button class="btn ghost sm" data-act="goto-tab" data-tab="relatorio">Abrir o relatório</button></div>';
 }
@@ -891,6 +1062,7 @@ function renderProjeto(){
   const F=(k,label,hint,rows)=>'<label class="field"><span>'+label+'</span><textarea data-desc="'+k+'" rows="'+rows+'" placeholder="'+esc(hint)+'">'+esc(d[k]||'')+'</textarea></label>';
   let h='';
   if(S.example) h+='<div class="banner"><span>Textos de exemplo fictícios. Substitua pelos do seu projeto.</span><button class="btn sm" data-act="reset">Começar projeto vazio</button></div>';
+  h+=modelCardHtml();
   h+='<div class="card"><h2>Descrição do projeto</h2><p class="hint">Alimenta o relatório executivo, junto com o diagnóstico STRL e o plano. Texto simples; as quebras de linha são mantidas.</p><div class="stack" style="margin-top:12px">'
     +'<label class="field"><span>Proponente</span><input type="text" data-desc="owner" value="'+esc(d.owner||'')+'" placeholder="Organização e responsável"></label>'
     +F('problem','Problema ou oportunidade','Que dor ou oportunidade o software explora? Quem sente, com que frequência e com que consequência?',5)
@@ -907,6 +1079,7 @@ function renderProjeto(){
       +'<button class="btn ghost sm" data-act="ind-del" data-i="'+i+'">Remover</button></div>';
   });
   h+='</div><div class="tools"><button class="btn sm" data-act="ind-add"'+(d.ind.length>=8?' disabled':'')+'>Adicionar indicador</button></div></div>';
+  h+=extCardHtml();
   h+='<div class="card" id="ready"></div>';
   h+=nextStepBar('Ir para Avaliação','avaliacao');
   $('#t-projeto').innerHTML=h;
@@ -1280,7 +1453,7 @@ function renderRelatorio(){
   const r=analyze(S), f=factor(), team=teamFor(r.next), cd=costDay();
   const plan=computePlan(S,r,f,teamFor,S.startDate);
   const el=$('#t-relatorio');
-  const D=descOf();let sec=0;const H=t=>(++sec)+'. '+t;
+  const D=descOf();let sec=0;const H=t=>(++sec)+'. '+t;const M=MODELOS[S.model];
   let h='';
 
   if(S.example) h+='<div class="banner"><span>Dados de exemplo fictícios. Substitua pela avaliação real antes de enviar a patrocinadores.</span><button class="btn sm" data-act="reset">Começar projeto vazio</button></div>';
@@ -1290,10 +1463,11 @@ function renderRelatorio(){
   /* Hero */
   h+='<div class="card">';
   h+='<div class="report-hero"><div>';
-  h+='<span class="label">Relatório executivo para patrocínio</span>';
+  h+='<span class="label">'+esc(M.hero)+'</span>';
   h+='<h2 style="margin-top:4px">'+esc(S.name)+'</h2>';
   h+='<p class="hint" style="margin-top:6px">Pedido de aporte para evoluir a maturidade tecnológica do software. Gerado em '+fmtBR(new Date())+'.</p>';
   if(D.owner) h+='<p class="note">Proponente: '+esc(D.owner)+'</p>';
+  h+='<div style="margin-top:12px">'+modelSelHtml()+'</div><p class="note" style="margin-top:6px">Mesmos dados nos dois modelos. Troque quando quiser.</p>';
   h+='<p class="disc">A classificação STRL usa as descrições do Manual EMBRAPII v6.0 (Anexo 1, Tabela 2). Critérios detalhados, pesos e estimativas de esforço/custo são heurística deste aplicativo — diagnóstico preliminar, não certificação.</p>';
   h+='<div class="report-kpi">';
   h+='<div><b>'+(r.lvl||'–')+'</b><span class="label">STRL atual</span></div>';
@@ -1311,7 +1485,7 @@ function renderRelatorio(){
   }else if(plan.nextPhase){
     const bb=budgetOf(plan.nextDays), nextCost=bb.has?bb.solicitado:plan.nextDays*cd;
     h+='<div class="report-callout">';
-    h+='<span class="label">Investimento solicitado · próximo nível</span>';
+    h+='<span class="label">'+esc(M.ask)+' · próximo nível</span>';
     h+='<div class="ask">'+(cd>0?fmtMoney(nextCost):fmt(plan.nextDays)+' dias-pessoa');
     h+='<small>STRL '+r.next+' · '+esc(LEVELS[r.next].n)+' · '+plan.nextPhase.duration+' dias úteis · equipe de '+team+(bb.has&&cd>0?' · orçamento por rubrica':'')+'</small></div>';
     h+='</div>';
@@ -1328,6 +1502,9 @@ function renderRelatorio(){
   }else{
     h+='<div class="banner"><span>O relatório ainda não descreve o problema ou a oportunidade do projeto.</span><button class="btn sm" data-act="goto-tab" data-tab="projeto">Descrever o projeto</button></div>';
   }
+
+  h+=extScreenHtml('a',H);
+  {const mis=extMissing();if(mis.length) h+='<div class="banner"><span>Faltam informações do '+esc(M.nome.toLowerCase())+': '+esc(mis.join('; '))+'.</span><button class="btn sm" data-act="goto-tab" data-tab="projeto">Completar no Projeto</button></div>';}
 
   /* Situação atual */
   h+='<div class="card"><h2>'+H('Situação atual')+'</h2>';
@@ -1356,7 +1533,7 @@ function renderRelatorio(){
   /* Proposta de investimento */
   if(r.lvl<9&&plan.nextPhase){
     const nextCost=plan.nextDays*cd;
-    h+='<div class="card"><h2>'+H('Proposta de investimento — STRL '+r.next)+'</h2>';
+    h+='<div class="card"><h2>'+H(M.proposta+' — STRL '+r.next)+'</h2>';
     h+='<p class="hint">Aporte para alcançar o próximo nível de maturidade. Valores derivados dos critérios em aberto e dos parâmetros de equipe e custo.</p>';
     h+='<div class="report-kpi">';
     h+='<div><b>'+fmt(plan.nextPts)+'</b><span class="label">pontos de esforço</span></div>';
@@ -1397,12 +1574,12 @@ function renderRelatorio(){
   }
 
   /* Marcos de acompanhamento */
-  h+='<div class="card"><h2>'+H('Marcos de acompanhamento para o patrocinador')+'</h2>';
-  h+='<p class="hint">Contrato de acompanhamento: em cada marco o patrocinador confere evidências objetivas. O percentual é sugestão de liberação proporcional ao esforço do pacote (ajustável no acordo).</p>';
+  h+='<div class="card"><h2>'+H(M.marcos)+'</h2>';
+  h+='<p class="hint">'+esc(M.marcosHint)+'</p>';
   const milestones=[];
   if(plan.nextPhase){
     const totPts=plan.nextPts||1;
-    milestones.push({n:'M0',title:'Baseline e kick-off',when:fmtBR(plan.startDate),share:'—',body:'Confirmação do nível atual, escopo do aporte e plano de evidências. Liberação inicial conforme acordo.'});
+    milestones.push({n:'M0',title:'Baseline e kick-off',when:fmtBR(plan.startDate),share:'—',body:M.m0});
     plan.nextPhase.packages.forEach((pk,i)=>{
       const share=Math.round(100*pk.pts/totPts);
       const crits=pk.items.map(it=>it.c.id).join(', ');
@@ -1410,10 +1587,10 @@ function renderRelatorio(){
       milestones.push({n:'M'+(i+1),title:'Pacote '+pk.name+' concluído',when:fmtBR(pk.endDate),share:'~'+share+'%',
         body:pk.items.length+' critério(s) com evidência registrada ('+crits+'). '+fmt(pk.pts)+' pts · '+pk.duration+' d úteis.'+(sug?' Evidências esperadas: '+sug+'.':'')});
     });
-    milestones.push({n:'M'+(plan.nextPhase.packages.length+1),title:'STRL '+r.next+' demonstrado',when:fmtBR(plan.nextPhase.endDate),share:'—',body:'Todos os critérios aplicáveis do nível comprovados. Reavaliação formal e aceite do patrocinador.'});
+    milestones.push({n:'M'+(plan.nextPhase.packages.length+1),title:'STRL '+r.next+' demonstrado',when:fmtBR(plan.nextPhase.endDate),share:'—',body:'Todos os critérios aplicáveis do nível comprovados. Reavaliação formal e aceite do '+M.aceite+'.'});
   }
   milestones.forEach(m=>{
-    h+='<div class="milestone"><span class="ms-n">'+m.n+'</span><div><div class="ms-title">'+esc(m.title)+(m.share&&m.share!=='—'?' <span class="ms-share">'+m.share+' do aporte</span>':'')+'</div><div class="ms-body">'+esc(m.body)+'</div></div><span class="ms-meta">'+m.when+'</span></div>';
+    h+='<div class="milestone"><span class="ms-n">'+m.n+'</span><div><div class="ms-title">'+esc(m.title)+(m.share&&m.share!=='—'?' <span class="ms-share">'+m.share+' '+esc(M.shareLbl)+'</span>':'')+'</div><div class="ms-body">'+esc(m.body)+'</div></div><span class="ms-meta">'+m.when+'</span></div>';
   });
   h+='</div>';
 
@@ -1454,15 +1631,19 @@ function renderRelatorio(){
     h+='</tr></tbody></table></div></details>';
   }
 
+  h+=extScreenHtml('d',H);
+
   /* Riscos e governança */
-  h+='<div class="card"><h2>'+H('Riscos, premissas e governança')+'</h2>';
+  h+='<div class="card"><h2>'+H(M.riscos)+'</h2>';
   h+='<ul class="rules" style="margin-top:8px">';
   h+='<li><b>Evidência obrigatória.</b> Critério só conta como comprovado com resultado aprovado e descrição ou link; a partir do STRL 5, também endereço ou arquivo, data e responsável.</li>';
   h+='<li><b>Progressão sequencial.</b> O nível N só é atingido se todos os aplicáveis de 1 a N estiverem comprovados.</li>';
   h+='<li><b>Componentes críticos.</b> O nível do produto não ultrapassa o componente crítico menos maduro.</li>';
   h+='<li><b>Estimativas.</b> Esforço e custo são heurísticas do catálogo; podem variar com a equipe e o contexto.</li>';
   h+='<li><b>Revisão humana.</b> Este relatório é diagnóstico preliminar, não certificação. Recomenda-se validação por especialista antes da decisão de aporte.</li>';
+  M.riscoExtra.forEach(x=>{h+='<li><b>'+esc(x[0])+'.</b> '+esc(x[1])+'</li>';});
   h+='</ul>';
+  h+='<p class="note" style="margin-top:10px">'+esc(M.nota)+'</p>';
   h+='<p class="note" style="margin-top:10px">Escala baseada no Manual de Operação EMBRAPII v6.0 (2020), Anexo 1, Tabela 2 (nove níveis para software). Critérios e pesos são operacionalização deste aplicativo.</p>';
   h+='</div>';
 
@@ -1483,9 +1664,11 @@ function exportExecMarkdown(){
   const r=analyze(S), f=factor(), team=teamFor(r.next), cd=costDay();
   const plan=computePlan(S,r,f,teamFor,S.startDate);
   const D=descOf();let sec=0;const H=t=>(++sec)+'. '+t;
-  let md='# Relatório executivo de patrocínio · '+S.name+'\n\n';
+  const M=MODELOS[S.model];
+  let md='# '+M.doc+' · '+S.name+'\n\n';
   md+='_Gerado em '+fmtBR(new Date())+' · Aporte_\n\n';
   if(D.owner) md+='Proponente: '+D.owner+'\n\n';
+  md+='Modelo de relatório: '+M.nome+'\n\n';
   md+='## Resumo\n\n';
   md+='| Indicador | Valor |\n|-----------|-------|\n';
   md+='| Nível atual | '+(r.lvl?('STRL '+r.lvl+' · '+LEVELS[r.lvl].n):'Abaixo de STRL 1')+' |\n';
@@ -1504,6 +1687,7 @@ function exportExecMarkdown(){
     if(!i) md+='## '+H('Problema ou oportunidade')+'\n\n';
     md+='**'+b[0]+'**\n\n'+b[1]+'\n\n';
   });
+  md+=extDocMd('a',H);
   md+='## '+H('Situação atual')+'\n\n';
   md+=(r.lvl?LEVELS[r.lvl].d:'Ainda não há critérios comprovados suficientes para o primeiro nível.')+'\n\n';
   if(S.comps.length){
@@ -1516,7 +1700,7 @@ function exportExecMarkdown(){
   }
 
   if(r.lvl<9&&plan.nextPhase){
-    md+='## '+H('Proposta de investimento — STRL '+r.next)+'\n\n';
+    md+='## '+H(M.proposta+' — STRL '+r.next)+'\n\n';
     md+='Aporte para alcançar **'+LEVELS[r.next].n+'**.\n\n';
     md+='- Pontos de esforço: **'+fmt(plan.nextPts)+'**\n';
     md+='- Dias-pessoa: **'+fmt(plan.nextDays)+'**\n';
@@ -1546,13 +1730,15 @@ function exportExecMarkdown(){
       md+='\n';
     }
 
-    md+='## '+H('Marcos de acompanhamento')+'\n\n';
-    md+='| Marco | Descrição | Data |\n|-------|-----------|------|\n';
-    md+='| M0 | Baseline e kick-off — confirmação do nível e plano de evidências | '+fmtBR(plan.startDate)+' |\n';
+    md+='## '+H(M.marcos)+'\n\n';
+    const totP=plan.nextPts||1;
+    md+='| Marco | Descrição | Data | Parcela sugerida |\n|-------|-----------|------|------------------|\n';
+    md+='| M0 | Baseline e kick-off — confirmação do nível e plano de evidências | '+fmtBR(plan.startDate)+' | — |\n';
     plan.nextPhase.packages.forEach((pk,i)=>{
-      md+='| M'+(i+1)+' | Pacote '+mdc(pk.name)+' concluído ('+pk.items.length+' critérios) | '+fmtBR(pk.endDate)+' |\n';
+      md+='| M'+(i+1)+' | Pacote '+mdc(pk.name)+' concluído ('+pk.items.length+' critérios) | '+fmtBR(pk.endDate)+' | ~'+Math.round(100*pk.pts/totP)+'% '+M.shareLbl+' |\n';
     });
-    md+='| M'+(plan.nextPhase.packages.length+1)+' | STRL '+r.next+' demonstrado — reavaliação e aceite | '+fmtBR(plan.nextPhase.endDate)+' |\n\n';
+    md+='| M'+(plan.nextPhase.packages.length+1)+' | STRL '+r.next+' demonstrado — reavaliação e aceite do '+M.aceite+' | '+fmtBR(plan.nextPhase.endDate)+' | — |\n\n';
+    md+='_'+M.marcosHint+'_\n\n';
   }
 
   if(plan.phases.length>1){
@@ -1579,21 +1765,24 @@ function exportExecMarkdown(){
     md+='\n';
   }
 
-  md+='## '+H('Riscos e governança')+'\n\n';
+  md+=extDocMd('d',H);
+  md+='## '+H(M.riscos)+'\n\n';
   md+='- Evidência obrigatória para cada critério comprovado.\n';
   md+='- Progressão sequencial dos níveis STRL.\n';
   md+='- Nível do produto limitado pelo componente crítico menos maduro.\n';
   md+='- Estimativas de esforço e custo são heurísticas; sujeitas a revisão.\n';
+  M.riscoExtra.forEach(x=>{md+='- **'+x[0]+'.** '+x[1]+'\n';});
   md+='- Este relatório é diagnóstico preliminar, não certificação.\n\n';
-  md+='---\n\n_Escala: Manual de Operação EMBRAPII v6.0 (2020), Anexo 1, Tabela 2. Critérios e pesos: operacionalização do Aporte. Revisão humana recomendada antes da decisão de aporte._\n';
-  download('relatorio-executivo-'+slug(S.name)+'.md',md,'text/markdown;charset=utf-8');
+  md+='---\n\n_'+M.nota+'_\n\n_Escala: Manual de Operação EMBRAPII v6.0 (2020), Anexo 1, Tabela 2. Critérios e pesos: operacionalização do Aporte. Revisão humana recomendada antes da decisão de aporte._\n';
+  download('relatorio-'+S.model+'-'+slug(S.name)+'.md',md,'text/markdown;charset=utf-8');
 }
 
 function exportExecHtml(){
   const r=analyze(S), f=factor(), team=teamFor(r.next), cd=costDay();
   const plan=computePlan(S,r,f,teamFor,S.startDate);
   const D=descOf();let sec=0;const H=t=>(++sec)+'. '+t;
-  let html='<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Relatório executivo · '+esc(S.name)+'</title>';
+  const M=MODELOS[S.model];
+  let html='<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>'+esc(M.doc)+' · '+esc(S.name)+'</title>';
   html+='<style>body{font:15px/1.5 system-ui,sans-serif;max-width:800px;margin:32px auto;padding:0 20px;color:#14202B}';
   html+='h1{font-size:28px;margin:0 0 4px}h2{font-size:20px;margin:28px 0 8px;border-bottom:1px solid #D3DAE1;padding-bottom:4px}';
   html+='.muted{color:#586878;font-size:13px}table{width:100%;border-collapse:collapse;margin:10px 0;font-size:13px}';
@@ -1601,13 +1790,13 @@ function exportExecHtml(){
   html+='.kpi{display:flex;flex-wrap:wrap;gap:16px 28px;margin:12px 0}.kpi b{display:block;font-size:22px;font-variant-numeric:tabular-nums}';
   html+='.callout{background:#DCE8FA;border:1px solid #1F5FBF;border-radius:4px;padding:14px 16px;margin:16px 0}';
   html+='.callout .ask{font-size:24px;font-weight:700}.pre{white-space:pre-wrap}.lb{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#586878;margin:14px 0 2px}@media print{body{margin:0}}</style></head><body>';
-  html+='<p class="muted">Relatório executivo para patrocínio · Gerado em '+fmtBR(new Date())+' · Aporte</p>';
+  html+='<p class="muted">'+esc(M.hero)+' · Gerado em '+fmtBR(new Date())+' · Aporte</p>';
   html+='<h1>'+esc(S.name)+'</h1>';
   if(D.owner) html+='<p class="muted">Proponente: '+esc(D.owner)+'</p>';
   if(r.lvl<9&&plan.nextPhase){
     const bb=budgetOf(plan.nextDays), nextCost=bb.has?bb.solicitado:plan.nextDays*cd;
     html+='<div class="callout"><div class="ask">'+(cd>0?fmtMoney(nextCost):fmt(plan.nextDays)+' dias-pessoa')+'</div>';
-    html+='<p class="muted" style="margin:4px 0 0">Investimento solicitado · STRL '+r.next+' · '+esc(LEVELS[r.next].n)+' · '+plan.nextPhase.duration+' dias úteis</p></div>';
+    html+='<p class="muted" style="margin:4px 0 0">'+esc(M.ask)+' · STRL '+r.next+' · '+esc(LEVELS[r.next].n)+' · '+plan.nextPhase.duration+' dias úteis</p></div>';
   }
   html+='<div class="kpi">';
   html+='<div><b>'+(r.lvl||'–')+'</b><span class="muted">STRL atual</span></div>';
@@ -1617,6 +1806,7 @@ function exportExecHtml(){
 
   const blk=descBlocks(D);
   if(blk.length) html+='<h2>'+H('Problema ou oportunidade')+'</h2>'+blk.map(b=>'<div class="lb">'+b[0]+'</div><p class="pre">'+esc(b[1])+'</p>').join('');
+  html+=extDocHtml('a',H);
   html+='<h2>'+H('Situação atual')+'</h2>';
   html+='<p><b>'+(r.lvl?('STRL '+r.lvl+' — '+LEVELS[r.lvl].n):'Abaixo de STRL 1')+'</b></p>';
   html+='<p class="muted">'+(r.lvl?esc(LEVELS[r.lvl].d):'')+'</p>';
@@ -1630,7 +1820,7 @@ function exportExecHtml(){
   }
 
   if(r.lvl<9&&plan.nextPhase){
-    html+='<h2>'+H('Proposta de investimento — STRL '+r.next)+'</h2>';
+    html+='<h2>'+H(M.proposta+' — STRL '+r.next)+'</h2>';
     html+='<div class="kpi">';
     html+='<div><b>'+fmt(plan.nextPts)+'</b><span class="muted">pontos</span></div>';
     html+='<div><b>'+fmt(plan.nextDays)+'</b><span class="muted">dias-pessoa</span></div>';
@@ -1652,13 +1842,14 @@ function exportExecHtml(){
     });
     html+='</tbody></table>';
 
-    html+='<h2>'+H('Marcos de acompanhamento')+'</h2><table><thead><tr><th>Marco</th><th>Descrição</th><th>Data</th></tr></thead><tbody>';
-    html+='<tr><td>M0</td><td>Baseline e kick-off</td><td>'+fmtBR(plan.startDate)+'</td></tr>';
+    html+='<h2>'+H(M.marcos)+'</h2><table><thead><tr><th>Marco</th><th>Descrição</th><th>Data</th><th>Parcela sugerida</th></tr></thead><tbody>';
+    const totP=plan.nextPts||1;
+    html+='<tr><td>M0</td><td>Baseline e kick-off</td><td>'+fmtBR(plan.startDate)+'</td><td>—</td></tr>';
     plan.nextPhase.packages.forEach((pk,i)=>{
-      html+='<tr><td>M'+(i+1)+'</td><td>Pacote '+esc(pk.name)+' concluído</td><td>'+fmtBR(pk.endDate)+'</td></tr>';
+      html+='<tr><td>M'+(i+1)+'</td><td>Pacote '+esc(pk.name)+' concluído</td><td>'+fmtBR(pk.endDate)+'</td><td>~'+Math.round(100*pk.pts/totP)+'% '+esc(M.shareLbl)+'</td></tr>';
     });
-    html+='<tr><td>M'+(plan.nextPhase.packages.length+1)+'</td><td>STRL '+r.next+' demonstrado</td><td>'+fmtBR(plan.nextPhase.endDate)+'</td></tr>';
-    html+='</tbody></table>';
+    html+='<tr><td>M'+(plan.nextPhase.packages.length+1)+'</td><td>STRL '+r.next+' demonstrado · aceite do '+esc(M.aceite)+'</td><td>'+fmtBR(plan.nextPhase.endDate)+'</td><td>—</td></tr>';
+    html+='</tbody></table><p class="muted">'+esc(M.marcosHint)+'</p>';
   }
 
   if(plan.phases.length>1){
@@ -1669,14 +1860,17 @@ function exportExecHtml(){
     html+='</tbody></table>';
   }
 
-  html+='<h2>'+H('Riscos e governança')+'</h2>';
+  html+=extDocHtml('d',H);
+  html+='<h2>'+H(M.riscos)+'</h2>';
   html+='<ul><li>Evidência obrigatória para cada critério comprovado.</li>';
   html+='<li>Progressão sequencial dos níveis STRL.</li>';
   html+='<li>Nível do produto limitado pelo componente crítico menos maduro.</li>';
-  html+='<li>Estimativas sujeitas a revisão. Diagnóstico preliminar, não certificação.</li></ul>';
+  html+='<li>Estimativas sujeitas a revisão. Diagnóstico preliminar, não certificação.</li>';
+  M.riscoExtra.forEach(x=>{html+='<li><b>'+esc(x[0])+'.</b> '+esc(x[1])+'</li>';});
+  html+='</ul><p class="muted">'+esc(M.nota)+'</p>';
   html+='<p class="muted">Escala: Manual de Operação EMBRAPII v6.0 (2020). Aporte.</p>';
   html+='</body></html>';
-  download('relatorio-executivo-'+slug(S.name)+'.html',html,'text/html;charset=utf-8');
+  download('relatorio-'+S.model+'-'+slug(S.name)+'.html',html,'text/html;charset=utf-8');
 }
 
 /* ---------- exportação ---------- */
@@ -1774,6 +1968,9 @@ document.addEventListener('click',ev=>{
   else if(a==='out-copy'){const t=$('#outText');(navigator.clipboard?navigator.clipboard.writeText(t.value):Promise.reject()).catch(()=>{t.focus();t.select();});}
   else if(a==='goto-tab'){ev.preventDefault();showTab(b.dataset.tab);}
   else if(a==='ind-add'){if(S.desc.ind.length<8){S.desc.ind.push({name:'',base:'',target:''});save();renderProjeto();const L=$$('#indList .ind-row');const f=L.length&&L[L.length-1].querySelector('input');if(f)f.focus();}}
+  else if(a==='model'){const m=b.dataset.m;if(MODELOS[m]&&S.model!==m){S.model=m;save();if(!$('#t-projeto').hidden)renderProjeto();if(!$('#t-relatorio').hidden)renderRelatorio();updateTabMarks();const nb=$$('[data-act="model"][data-m="'+m+'"]').find(e=>e.offsetParent!==null);if(nb)nb.focus();}}
+  else if(a==='ext-add'){const L=EXT[S.model].lists.find(l=>l.k===b.dataset.k);if(L){const arr=S.ext[S.model][L.k];if(arr.length<L.max){const o={};L.cols.forEach(c=>o[c[0]]='');arr.push(o);save();renderProjeto();const R=$$('#xl-'+L.k+' .xrow');const f=R.length&&R[R.length-1].querySelector('input');if(f)f.focus();}}}
+  else if(a==='ext-del'){const arr=S.ext[S.model][b.dataset.k];if(arr){arr.splice(+b.dataset.i,1);save();renderProjeto();}}
   else if(a==='ind-del'){S.desc.ind.splice(+b.dataset.i,1);save();renderProjeto();}
   else if(a==='goto-plano'){ev.preventDefault();showTab('plano');}
   else if(a==='goto-relatorio'){ev.preventDefault();showTab('relatorio');}
@@ -1799,7 +1996,7 @@ document.addEventListener('click',ev=>{
   else if(a==='import'){const txt=$('#io').value;if(needsConfirm())armed(b,'Confirmar: substituir projeto atual',()=>importJSON(txt));else importJSON(txt);}
   else if(a==='pick-file'){$('#fileIn').click();}
   else if(a==='example'){const go=()=>{S=example();loadAll();msg('Exemplo carregado.');};if(needsConfirm())armed(b,'Confirmar: substituir projeto atual',go);else go();}
-  else if(a==='reset'){armed(b,'Confirmar: apagar dados atuais',()=>{S=blank();loadAll();msg('Projeto vazio criado.');});}
+  else if(a==='reset'){armed(b,'Confirmar: apagar dados atuais',()=>{const mm=S.model;S=blank();S.model=mm;loadAll();msg('Projeto vazio criado.');});}
 });
 document.addEventListener('input',ev=>{
   const n=ev.target;
@@ -1839,6 +2036,8 @@ document.addEventListener('change',ev=>{
 document.addEventListener('input',ev=>{
   const n=ev.target,a=n.dataset.act;
   if(n.dataset.desc){S.desc[n.dataset.desc]=n.value;save();renderReady();return;}
+  if(n.dataset.ext){S.ext[S.model][n.dataset.ext]=n.value;save();renderReady();return;}
+  if(n.dataset.extl){const p=n.dataset.extl.split(':'),row=S.ext[S.model][p[0]][+p[1]];if(row){row[p[2]]=n.value;save();renderReady();}return;}
   if(n.dataset.ind){const p=n.dataset.ind.split(':'),row=S.desc.ind[+p[0]];if(row){row[p[1]]=n.value;save();}return;}
   if(a==='cname'){S.comps.find(x=>x.id===n.dataset.id).name=n.value;save();}
   else if(a==='cdep'){S.comps.find(x=>x.id===n.dataset.id).dep=n.value;save();}
