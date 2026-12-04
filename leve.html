@@ -812,6 +812,24 @@
             padding-left: 45px;
             margin-bottom: 0;
         }
+        .input-com-prefixo.com-calc input {
+            padding-right: 112px;
+            cursor: pointer;
+        }
+        .input-com-prefixo .sufixo-calc {
+            position: absolute;
+            right: 10px;
+            top: 50%;
+            transform: translateY(-50%);
+            pointer-events: none;
+            font-size: 0.78rem;
+            font-weight: 700;
+            color: var(--primary);
+            background: var(--purple-light);
+            padding: 5px 9px;
+            border-radius: 8px;
+            white-space: nowrap;
+        }
 
         .placeholder-info {
             text-align: center;
@@ -1075,7 +1093,7 @@
 }
 	
 	</style>
-</head>
+<script src="/_aistudio-iframe.js?v=659ba4cc"></script></head>
 <body>
 
 <div class="app-container">
@@ -1336,6 +1354,7 @@
 <!-- Modal da Calculadora (Oculto por padrão) -->
 <div id="modal-calculadora" class="modal-calc-overlay" style="display: none;">
   <div class="modal-calc-content">
+    <div id="calc-dica" style="font-size:0.82rem;color:#475569;margin-bottom:8px;line-height:1.35;">Digite o valor ou Some aos poucos.</div>
     <div class="calc-display" id="calc-display">0</div>
     
     <div class="calc-grid">
@@ -2154,6 +2173,16 @@ function renderizarTelaN4() {
     const status = n4StatusConvite();
     const casos = n4.casos || [];
 
+    const orc = state && state.orcamento;
+    const ehN1 = !orc || (orc.nivel || 1) < 2;
+    const avisoN1Html = ehN1
+        ? `<div class="card" style="background:var(--info-soft);border-color:var(--border);margin-bottom:12px;padding:12px 14px;">
+                <div style="font-size:0.86rem;color:var(--primary);line-height:1.45;">
+                    <strong>Estimativa com seus valores do Nível 1:</strong> você já pode preparar e comparar propostas agora. Os cálculos usam os valores aproximados que você informou — quando detalhar renda e contas no Nível 2, a conta fica exata.
+                </div>
+           </div>`
+        : '';
+
     let conviteHtml = '';
     if (status === 'recomendado') {
         conviteHtml = `
@@ -2165,6 +2194,7 @@ function renderizarTelaN4() {
                     Quer organizar primeiro ou ir direto para a mesa?
                 </span>
             </div>
+            ${avisoN1Html}
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;">
                 <button class="btn-option" style="flex:1;justify-content:center;" onclick="voltarParaOrcamento()">Organizar envelopes primeiro</button>
                 <button class="btn-primary" style="flex:1;" onclick="n4EntrarNaMesa()">Ir para a mesa</button>
@@ -2176,7 +2206,8 @@ function renderizarTelaN4() {
                 <span class="texto">
                     Aqui você prepara, compara e decide uma negociação. O app não negocia por você e não escolhe a “melhor” proposta.
                 </span>
-            </div>`;
+            </div>
+            ${avisoN1Html}`;
     }
 
     const listaCasos = casos.length
@@ -2330,11 +2361,17 @@ function _n4HtmlPasso4(c) {
         // Trajetória "atual" = sem fechar acordo (parcela de hoje segue)
         const atualParcela = Number(c.fatos && c.fatos.parcelaAtual) || 0;
         const atualTotal = Number(c.fatos && c.fatos.totalInformadoCredor);
+        const avisoCompN1 = comp.usandoEstimativaN1
+            ? `<div style="font-size:0.84rem;color:var(--primary);background:var(--info-soft);border-radius:10px;padding:10px 12px;margin:0 0 10px;line-height:1.4;">
+                    Estimativa usando os valores aproximados que você informou no Nível 1.
+               </div>`
+            : '';
         compHtml = `
             <div class="home-section-title" style="margin-top:8px;">Comparação (próximos ${h} meses)</div>
             <p style="font-size:0.82rem;color:var(--secondary);margin:0 0 10px;">
                 O app não indica a melhor proposta. Ele mostra o efeito de cada uma no fôlego e no saldo, a partir do que você declarou.
             </p>
+            ${avisoCompN1}
             ${resumoLinha('Sem fechar acordo (atual)', comp.atual, isFinite(atualTotal) ? atualTotal : null, atualParcela, null)}
             ${comp.propostas.map(p => resumoLinha(p.rotulo, p.traj, p.totalPago, p.parcela, p.prazo)).join('')}
             <details style="margin-top:8px;">
@@ -2608,6 +2645,10 @@ function _n4HtmlPasso2(c) {
             style="width:100%;padding:10px;margin:4px 0 14px;box-sizing:border-box;">
 
         <div class="secao-titulo">Piso para viver</div>
+        ${minEx.usandoEstimativaN1 ? `
+        <div style="font-size:0.84rem;color:var(--primary);background:var(--info-soft);border-radius:10px;padding:10px 12px;margin-bottom:8px;line-height:1.4;">
+            Estimativa usando os valores que você informou no Nível 1 (renda ${formatarMoeda(minEx.rendaTotal)} e Base ${formatarMoeda(minEx.boletosBase)}).
+        </div>` : ''}
         <p style="font-size:0.88rem;color:var(--secondary);line-height:1.45;margin-bottom:8px;">
             Referência legal: <strong>${formatarMoeda(minEx.pisoLegal)}</strong>
             (${minEx.totalPessoas} pessoa${minEx.totalPessoas > 1 ? 's' : ''} × ${formatarMoeda(minEx.valorPorPessoa || 600)}).
@@ -2668,6 +2709,10 @@ function _n4HtmlPasso3(c) {
                 Piso usado: ${formatarMoeda(q.pisoUsado)}
                 · Parcela atual: ${q.parcelaAtual != null ? formatarMoeda(q.parcelaAtual) : '—'}
             </div>
+            ${q.usandoEstimativaN1 ? `
+            <div style="margin-top:8px;font-size:0.82rem;color:var(--primary);background:var(--info-soft);border-radius:8px;padding:8px 10px;line-height:1.4;">
+                Estimativa usando os valores que você informou no Nível 1 (ainda sem contas detalhadas).
+            </div>` : ''}
         </div>
         <div class="home-section-title">Por mês</div>
         ${linhas || '<p style="color:var(--secondary);font-size:0.9rem;">Sem meses projetados.</p>'}
@@ -2840,15 +2885,43 @@ function _n4SalvarCasos() {
  * Não recomenda valor; só descreve o intervalo (mês ruim → mês bom via incerteza).
  * Retorna { meses: [{mes, k, folego, teto, incerteza, saldoFim}], pisoUsado, parcelaAtual, lacunas[] }
  */
+function n4OrcamentoParaCalculo(orc) {
+    if (!orc) return { orcCalc: orc, usandoEstimativaN1: false };
+    const fontes = (orc.rendaDetalhe && Array.isArray(orc.rendaDetalhe.fontes)) ? orc.rendaDetalhe.fontes : [];
+    const cats = Array.isArray(orc.categorias) ? orc.categorias : [];
+    if (fontes.length > 0 || cats.length > 0) {
+        return { orcCalc: orc, usandoEstimativaN1: false };
+    }
+    const rendaBase = Number(orc.base && orc.base.rendaBase) || 0;
+    const fortaleza = Number(orc.base && orc.base.fortalezaTotal) || 0;
+    const vida = Number(orc.vida && orc.vida.total) || 0;
+    const futuro = Number(orc.futuro && orc.futuro.total) || 0;
+    if (!(rendaBase > 0 || fortaleza > 0 || vida > 0 || futuro > 0)) {
+        return { orcCalc: orc, usandoEstimativaN1: false };
+    }
+    const clone = Object.assign({}, orc, {
+        rendaDetalhe: Object.assign({}, orc.rendaDetalhe || {}, {
+            fontes: rendaBase > 0 ? [{ id: 'n1_est_renda', nome: 'Renda aproximada (Nível 1)', valor: rendaBase }] : []
+        }),
+        categorias: [
+            ...(fortaleza > 0 ? [{ id: 'n1_est_base', nome: 'Base aproximada (Nível 1)', valor: fortaleza, caixa: 'base', tipo: 'conta' }] : []),
+            ...(vida > 0 ? [{ id: 'n1_est_vida', nome: 'Vida aproximada (Nível 1)', valor: vida, caixa: 'vida', tipo: 'consumo' }] : []),
+            ...(futuro > 0 ? [{ id: 'n1_est_futuro', nome: 'Futuro / dívidas (Nível 1)', valor: futuro, caixa: 'futuro', tipo: 'conta', subtipo: 'divida' }] : [])
+        ]
+    });
+    return { orcCalc: clone, usandoEstimativaN1: true };
+}
+
 function n4QuantoCabe(orc, caso, meses) {
     const n = Math.max(1, Math.min(12, parseInt(meses, 10) || 3));
     const minEx = calcularMinimoExistencial(orc);
+    const { orcCalc, usandoEstimativaN1 } = n4OrcamentoParaCalculo(orc);
     const pisoUsado = (minEx && typeof minEx.pisoUsado === 'number') ? minEx.pisoUsado : (minEx ? minEx.pisoLegal : 0);
     const sobra = (minEx && typeof minEx.valor === 'number') ? minEx.valor : 0;
     const margemViver = Math.max(0, sobra - pisoUsado);
 
     const parcelaAtual = Number(caso && caso.fatos && caso.fatos.parcelaAtual) || 0;
-    const p = projetarHorizonte(orc, { meses: n, cenarios: false });
+    const p = projetarHorizonte(orcCalc, { meses: n, cenarios: false });
     const cols = (p && p.trajetorias && p.trajetorias.atual && p.trajetorias.atual.colunas) || [];
 
     const out = cols.map(c => {
@@ -2867,6 +2940,9 @@ function n4QuantoCabe(orc, caso, meses) {
     });
 
     const lacunas = [];
+    if (usandoEstimativaN1) {
+        lacunas.push('Estimativa usando os valores aproximados que você informou no Nível 1 (ainda sem fontes e boletos detalhados).');
+    }
     lacunas.push('Só entra o que você declarou no orçamento, no plano gravado e nas Mudanças previstas.');
     lacunas.push('A faixa não é uma “parcela ideal”: é o teto estimado para não invadir o piso de viver.');
     if (p && p.saldoInicial == null) lacunas.push('Sem saldo projetado (carteiras / nível 3): a faixa usa só o fôlego do mês.');
@@ -2879,6 +2955,7 @@ function n4QuantoCabe(orc, caso, meses) {
         sobraParaViver: sobra,
         parcelaAtual,
         margemViver,
+        usandoEstimativaN1,
         lacunas
     };
 }
@@ -2947,9 +3024,10 @@ function n4PropostaParaAlteracoes(orc, caso, proposta) {
  */
 function n4CompararPropostas(orc, caso, meses) {
     const n = Math.max(1, Math.min(12, parseInt(meses, 10) || 3));
+    const { orcCalc, usandoEstimativaN1 } = n4OrcamentoParaCalculo(orc);
     const lista = (caso && Array.isArray(caso.propostas)) ? caso.propostas : [];
     const propsOpts = lista.map(p => {
-        const conv = n4PropostaParaAlteracoes(orc, caso, p);
+        const conv = n4PropostaParaAlteracoes(orcCalc, caso, p);
         return {
             id: p.id,
             alteracoes: conv.alteracoes,
@@ -2957,7 +3035,7 @@ function n4CompararPropostas(orc, caso, meses) {
         };
     });
 
-    const p = projetarHorizonte(orc, {
+    const p = projetarHorizonte(orcCalc, {
         meses: n,
         cenarios: false,          // não mistura A/B do Simulador
         propostas: propsOpts.map(x => ({ id: x.id, alteracoes: x.alteracoes }))
@@ -2973,12 +3051,18 @@ function n4CompararPropostas(orc, caso, meses) {
         traj: (p.trajetorias && p.trajetorias[x.id]) || null
     }));
 
+    const lacunas = (p.lacunas || []).slice();
+    if (usandoEstimativaN1) {
+        lacunas.unshift('Estimativa usando os valores aproximados que você informou no Nível 1.');
+    }
+
     return {
         horizonte: n,
         atual,
         propostas,
         saldoInicial: p.saldoInicial,
-        lacunas: p.lacunas || []
+        usandoEstimativaN1,
+        lacunas
     };
 }
 
@@ -5811,9 +5895,10 @@ function iniciarEtapaBase() {
     dialogoPushPersonagem('torres', 'Quanto entra por mês, no total?');
 
     const composer = `
-        <div class="input-com-prefixo">
+        <div class="input-com-prefixo com-calc">
             <span class="prefixo">R$</span>
-            <input type="number" id="input-renda-valor" class="input-padrao" placeholder="0.00" value="${rendaAtual}">
+            <input type="number" id="input-renda-valor" class="input-padrao" placeholder="Toque para calcular" readonly inputmode="none" value="${rendaAtual}">
+            <span class="sufixo-calc">🧮 Calcular</span>
         </div>
         <div class="composer-hint" style="margin-top:4px;">E esse valor…</div>
         <button class="btn-option" onclick="responderRenda('constante')">É sempre igual.</button>
@@ -5898,9 +5983,10 @@ function proximoPassoBase() {
     dialogoPushPersonagem('torres', 'Isso inclui o quê? Marque o que fizer sentido.');
 
     const composer = `
-        <div class="input-com-prefixo">
+        <div class="input-com-prefixo com-calc">
             <span class="prefixo">R$</span>
-            <input type="number" id="input-fortaleza-valor" class="input-padrao" placeholder="0.00" value="${state.orcamento.base?.fortalezaTotal != null ? state.orcamento.base.fortalezaTotal : ''}">
+            <input type="number" id="input-fortaleza-valor" class="input-padrao" placeholder="Toque para calcular" readonly inputmode="none" value="${state.orcamento.base?.fortalezaTotal != null ? state.orcamento.base.fortalezaTotal : ''}">
+            <span class="sufixo-calc">🧮 Somar</span>
         </div>
         <div class="chip-container" id="chips-fortaleza">
             <span style="color: var(--primary); font-weight: 600;">Exemplos para lembrar do que não pode faltar</span>
@@ -6023,9 +6109,10 @@ function iniciarEtapaVida() {
     }
 
     const composer = `
-        <div class="input-com-prefixo">
+        <div class="input-com-prefixo com-calc">
             <span class="prefixo">R$</span>
-            <input type="number" id="input-vida-valor" class="input-padrao" placeholder="0.00" value="${flexivelAtual}">
+            <input type="number" id="input-vida-valor" class="input-padrao" placeholder="Toque para calcular" readonly inputmode="none" value="${flexivelAtual}">
+            <span class="sufixo-calc">🧮 Somar</span>
         </div>
         ${notaComposer ? `<p style="font-size:0.9rem;color:var(--secondary);margin:6px 0 10px;line-height:1.35;">${notaComposer}</p>` : ''}
         <div class="chip-container" id="chips-vida">
@@ -6191,9 +6278,10 @@ function iniciarEtapaFuturo() {
     }
 
     const composer = `
-        <div class="input-com-prefixo">
+        <div class="input-com-prefixo com-calc">
             <span class="prefixo">R$</span>
-            <input type="number" id="input-futuro-valor" class="input-padrao" placeholder="0.00" value="${sobraMensal}">
+            <input type="number" id="input-futuro-valor" class="input-padrao" placeholder="Toque para calcular" readonly inputmode="none" value="${sobraMensal}">
+            <span class="sufixo-calc">🧮 Calcular</span>
         </div>
         <p style="font-size:0.9rem;color:var(--secondary);margin:6px 0 10px;line-height:1.35;">
             ${notaComposer}
@@ -7237,28 +7325,64 @@ function _temAvisoUnificado(orc) {
     return false;
 }
 
-/** CTA prioritário único da Home (conciliação pendente ou registrar) */
-function renderizarCtaPrioritarioHome(orc) {
-    if (!orc || (orc.nivel || 1) < 3) {
-        return `<button type="button" class="home-cta" onclick="abrirModalRegistro()">＋ Registrar movimento</button>`;
-    }
-    const custodias = (orc.custodias || []).filter(c => {
-        const t = (typeof TIPOS_CUSTODIA !== 'undefined' && TIPOS_CUSTODIA[c.tipo]) ? TIPOS_CUSTODIA[c.tipo] : {};
-        return !t.temFatura;
-    });
-    const agora = Date.now();
-    let candidata = null;
-    let diasSem = 0;
-    custodias.forEach(c => {
-        let d = 999;
-        if (c.ultimaReconciliacao) {
-            const t = new Date(c.ultimaReconciliacao).getTime();
-            if (!isNaN(t)) d = Math.floor((agora - t) / 86400000);
+function _precisaNegociarHome(orc) {
+    if (!orc) return false;
+    try {
+        const n4 = (typeof state !== 'undefined' && state && state.n4) ? state.n4 : null;
+        if (n4 && Array.isArray(n4.casos) && n4.casos.some(c => c && c.status !== 'decidido')) {
+            return true;
         }
-        if (d >= 7 && d >= diasSem) { diasSem = d; candidata = c; }
-    });
-    if (candidata) {
-        return `<button type="button" class="home-cta" onclick="abrirTelaCustodias()">🔄 Atualizar saldo da ${candidata.nome}</button>`;
+        const n0 = (typeof state !== 'undefined' && state && state.n0) ? state.n0 : null;
+        const sitId = n0 && n0.situacaoEntrada && n0.situacaoEntrada.id;
+        if (sitId === 'dividas_inicio' || sitId === 'conta_com_conta' || sitId === 'medo_fatura') {
+            return true;
+        }
+        const qA = n0 && n0.pesos && n0.pesos.origem && n0.pesos.origem.qA && n0.pesos.origem.qA.opcao;
+        const qB = n0 && n0.pesos && n0.pesos.origem && n0.pesos.origem.qB && n0.pesos.origem.qB.opcao;
+        if (qA === 'dividas' || qA === 'atrasadas' || qA === 'basico' || qB === 'nome_limpo') {
+            return true;
+        }
+        if ((Number(orc.futuro && orc.futuro.total) || 0) > 0) {
+            return true;
+        }
+        if (Array.isArray(orc.categorias) && orc.categorias.some(c => c && c.caixa === 'futuro' && c.subtipo === 'divida' && !_categoriaParcelasQuitada(c))) {
+            return true;
+        }
+        const renda = Number(orc.base && orc.base.rendaBase) || 0;
+        const planejado = (Number(orc.base && orc.base.fortalezaTotal) || 0)
+            + (Number(orc.vida && orc.vida.total) || 0)
+            + (Number(orc.futuro && orc.futuro.total) || 0);
+        if (renda > 0 && planejado > renda) {
+            return true;
+        }
+    } catch (_) {}
+    return false;
+}
+
+/** CTA prioritário único da Home (conciliação pendente, negociar ou registrar) */
+function renderizarCtaPrioritarioHome(orc) {
+    if (orc && (orc.nivel || 1) >= 3) {
+        const custodias = (orc.custodias || []).filter(c => {
+            const t = (typeof TIPOS_CUSTODIA !== 'undefined' && TIPOS_CUSTODIA[c.tipo]) ? TIPOS_CUSTODIA[c.tipo] : {};
+            return !t.temFatura;
+        });
+        const agora = Date.now();
+        let candidata = null;
+        let diasSem = 0;
+        custodias.forEach(c => {
+            let d = 999;
+            if (c.ultimaReconciliacao) {
+                const t = new Date(c.ultimaReconciliacao).getTime();
+                if (!isNaN(t)) d = Math.floor((agora - t) / 86400000);
+            }
+            if (d >= 7 && d >= diasSem) { diasSem = d; candidata = c; }
+        });
+        if (candidata) {
+            return `<button type="button" class="home-cta" onclick="abrirTelaCustodias()">🔄 Atualizar saldo da ${candidata.nome}</button>`;
+        }
+    }
+    if (_precisaNegociarHome(orc)) {
+        return `<button type="button" class="home-cta" onclick="abrirTelaN4()">🤝 Negociar</button>`;
     }
     return `<button type="button" class="home-cta" onclick="abrirModalRegistro()">＋ Registrar movimento</button>`;
 }
@@ -13538,63 +13662,72 @@ function confirmarPagamentoParcela() {
     salvarEstado();
     limparPendenteRegistroFuturo();
 
+    const total = cat.parcelasTotais || 0;
+    const pagas = cat.parcelasPagas || 0;
+    const linhaCustodia = custodiaNome ? `Saiu de <strong>${custodiaNome}</strong>.` : '';
+    const saldoRest = (typeof _saldoDevedorEfetivo === 'function') ? _saldoDevedorEfetivo(cat) : null;
+    const avancou = (_pagInfo && _pagInfo.parcelasAvancadas) || 0;
+    const parcelaCheia = Number(cat.valor) || 0;
+    const foiParcial = cat.subtipo === 'divida' && parcelaCheia > 0 && valorPago + 0.005 < parcelaCheia;
+
+    let falaFinal;
+    if (cat.subtipo === 'divida' && saldoRest != null && saldoRest <= 0.005) {
+        falaFinal = `🎉 <strong>${cat.nome}</strong> quitada! ${linhaCustodia}`;
+    } else if (total > 0 && pagas >= total) {
+        falaFinal = `🎉 <strong>${cat.nome}</strong> quitada! ${linhaCustodia}`;
+    } else if (foiParcial) {
+        falaFinal = `Pagamento parcial de R$ ${valorPago.toFixed(2).replace('.', ',')} abateu o saldo` +
+            (saldoRest != null ? ` (restam R$ ${saldoRest.toFixed(2).replace('.', ',')})` : '') +
+            `. Parcela ainda não avançou. ${linhaCustodia}`;
+    } else if (total > 0 && avancou > 0) {
+        falaFinal = (avancou > 1
+            ? `Registrado: ${avancou} parcelas. Agora ${pagas} de ${total}.`
+            : `Parcela registrada: ${pagas} de ${total}.`) + ` ${linhaCustodia}`;
+        if (saldoRest != null) falaFinal += ` Saldo: R$ ${saldoRest.toFixed(2).replace('.', ',')}.`;
+    } else if (total > 0) {
+        falaFinal = `Pagamento registrado. ${pagas} de ${total}. ${linhaCustodia}`;
+        if (saldoRest != null) falaFinal += ` Saldo: R$ ${saldoRest.toFixed(2).replace('.', ',')}.`;
+    } else if (cat.subtipo === 'divida') {
+        falaFinal = `Pagamento registrado. ${linhaCustodia}`;
+        if (saldoRest != null) falaFinal += ` Saldo: R$ ${saldoRest.toFixed(2).replace('.', ',')}.`;
+    } else {
+        falaFinal = `Aporte registrado. ${linhaCustodia}`;
+    }
+    if (custodiaDestinoNome) falaFinal += ` Guardado em <strong>${custodiaDestinoNome}</strong>.`;
+    if (cat.subtipo === 'reserva' && !custodiaDestinoId && state.orcamento.nivel >= 3) {
+        falaFinal += ' Nenhuma conta de reserva ligada — o dinheiro saiu da conta mas ainda não apareceu em uma reserva.';
+    }
+    if (mesReferencia) {
+        falaFinal += ` Anotado como adiantamento de <strong>${_rotuloMesAno(mesReferencia)}</strong>.`;
+    }
+
     const modalReg = document.getElementById('modal-registro');
-    if (modalReg && modalReg.classList.contains('ativo')) {
-        document.getElementById('modal-registro-passo-1').style.display = 'none';
-        document.getElementById('modal-registro-passo-2-categoria').style.display = 'none';
-        document.getElementById('modal-registro-passo-3-custodia').style.display = 'none';
-        document.getElementById('modal-registro-passo-3').style.display = 'block';
-
-        const total = cat.parcelasTotais || 0;
-        const pagas = cat.parcelasPagas || 0;
-        const linhaCustodia = custodiaNome ? `Saiu de <strong>${custodiaNome}</strong>.` : '';
-        const saldoRest = (typeof _saldoDevedorEfetivo === 'function') ? _saldoDevedorEfetivo(cat) : null;
-        const avancou = (_pagInfo && _pagInfo.parcelasAvancadas) || 0;
-        const parcelaCheia = Number(cat.valor) || 0;
-        const foiParcial = cat.subtipo === 'divida' && parcelaCheia > 0 && valorPago + 0.005 < parcelaCheia;
-
-        let falaFinal;
-        if (cat.subtipo === 'divida' && saldoRest != null && saldoRest <= 0.005) {
-            falaFinal = `🎉 <strong>${cat.nome}</strong> quitada! ${linhaCustodia}`;
-        } else if (total > 0 && pagas >= total) {
-            falaFinal = `🎉 <strong>${cat.nome}</strong> quitada! ${linhaCustodia}`;
-        } else if (foiParcial) {
-            falaFinal = `Pagamento parcial de R$ ${valorPago.toFixed(2).replace('.', ',')} abateu o saldo` +
-                (saldoRest != null ? ` (restam R$ ${saldoRest.toFixed(2).replace('.', ',')})` : '') +
-                `. Parcela ainda não avançou. ${linhaCustodia}`;
-        } else if (total > 0 && avancou > 0) {
-            falaFinal = (avancou > 1
-                ? `Registrado: ${avancou} parcelas. Agora ${pagas} de ${total}.`
-                : `Parcela registrada: ${pagas} de ${total}.`) + ` ${linhaCustodia}`;
-            if (saldoRest != null) falaFinal += ` Saldo: R$ ${saldoRest.toFixed(2).replace('.', ',')}.`;
-        } else if (total > 0) {
-            falaFinal = `Pagamento registrado. ${pagas} de ${total}. ${linhaCustodia}`;
-            if (saldoRest != null) falaFinal += ` Saldo: R$ ${saldoRest.toFixed(2).replace('.', ',')}.`;
-        } else if (cat.subtipo === 'divida') {
-            falaFinal = `Pagamento registrado. ${linhaCustodia}`;
-            if (saldoRest != null) falaFinal += ` Saldo: R$ ${saldoRest.toFixed(2).replace('.', ',')}.`;
-        } else {
-            falaFinal = `Aporte registrado. ${linhaCustodia}`;
+    if (modalReg) {
+        const estavaAberto = modalReg.classList.contains('ativo');
+        if (!estavaAberto) {
+            modalReg.classList.add('ativo');
+            resetDialogoTurno();
         }
-        if (custodiaDestinoNome) falaFinal += ` Guardado em <strong>${custodiaDestinoNome}</strong>.`;
-        if (cat.subtipo === 'reserva' && !custodiaDestinoId && state.orcamento.nivel >= 3) {
-            falaFinal += ' Nenhuma conta de reserva ligada — o dinheiro saiu da conta mas ainda não apareceu em uma reserva.';
+        ['modal-registro-passo-0', 'modal-registro-passo-1', 'modal-registro-passo-2-categoria', 'modal-registro-passo-3-custodia', 'modal-registro-passo-3']
+            .forEach(id => {
+                const n = document.getElementById(id);
+                if (n) n.style.display = 'none';
+            });
+        if (!estavaAberto || dialogoTurnoAtual.length === 0) {
+            dialogoPushUsuario(`${cat.nome} · ${formatarMoeda(valorPago)}`);
         }
-        if (mesReferencia) {
-            falaFinal += ` Anotado como adiantamento de <strong>${_rotuloMesAno(mesReferencia)}</strong>.`;
-        }
-
-        const falaEl = document.getElementById('modal-registro-fala');
-        if (falaEl) {
-            falaEl.innerHTML = `
-                <span class="icone">${cat.subtipo === 'divida' ? '💳' : '🐖'}</span>
-                <span class="texto">${falaFinal}</span>
-            `;
-        }
+        dialogoPushPersonagem('ze', falaFinal);
+        _pintarModalRegistroDialogo(
+            _BTN_PRONTO_REGISTRO,
+            cat.subtipo === 'reserva' ? 'Aporte salvo' : 'Pagamento salvo'
+        );
     }
 
     registroTemporario = null;
     renderizarDetalheFuturo();
+    if (typeof renderizarOrcamentoInicio === 'function') {
+        try { renderizarOrcamentoInicio(); } catch (_) {}
+    }
 }
 
 function abrirFormularioCategoriaFuturo(idExistente) {
@@ -17607,6 +17740,7 @@ function escolherCustodia(custodiaId) {
         registroTemporario.custodiaId = custodiaId;
         state.orcamento.custodiaPadrao = custodiaId;
         salvarEstado();
+        try { dialogoPushUsuario(custodia.nome); } catch (_) {}
         confirmarPagamentoParcela();
         return;
     }
@@ -17659,6 +17793,7 @@ function verificarChequeEspecial(custodiaId, valor) {
 function pularCustodia() {
     if (registroTemporario && registroTemporario.origem === 'parcela') {
         registroTemporario.custodiaId = null;
+        try { dialogoPushUsuario('Não sei / Outro'); } catch (_) {}
         confirmarPagamentoParcela();
         return;
     }
@@ -19001,18 +19136,29 @@ function calcularTempoReserva(orc) {
  * o código não hardcodeia o número fora do parâmetro.
  */
 function calcularMinimoExistencial(orc) {
-    // 1. Renda total
-    const renda = (orc.rendaDetalhe?.fontes || []).reduce((s, f) => s + (Number(f.valor) || 0), 0);
+    const fontes = (orc.rendaDetalhe?.fontes || []);
+    const cats = (orc.categorias || []);
+    const usarFallbackN1 = fontes.length === 0 && cats.length === 0
+        && ((Number(orc.base?.rendaBase) || 0) > 0 || (Number(orc.base?.fortalezaTotal) || 0) > 0 || (Number(orc.futuro?.total) || 0) > 0);
 
-    // 2. Boletos da Base (APENAS tipo 'conta' - aluguel, luz, água. Ignora consumo)
-    const boletosBase = (orc.categorias || [])
-        .filter(c => c.caixa === 'base' && c.tipo === 'conta' && !_categoriaParcelasQuitada(c))
-        .reduce((s, c) => s + (Number(c.valor) || 0), 0);
+    // 1. Renda total (detalhada N2+ ou aproximada N1)
+    const renda = usarFallbackN1
+        ? (Number(orc.base?.rendaBase) || 0)
+        : fontes.reduce((s, f) => s + (Number(f.valor) || 0), 0);
 
-    // 3. Dívidas (Futuro) + Compromissos ativos do cartão
-    const dividasFuturo = (orc.categorias || [])
-        .filter(c => c.caixa === 'futuro' && c.subtipo === 'divida' && !_categoriaParcelasQuitada(c))
-        .reduce((s, c) => s + (Number(c.valor) || 0), 0);
+    // 2. Boletos da Base (APENAS tipo 'conta' no N2+, ou Base aproximada no N1)
+    const boletosBase = usarFallbackN1
+        ? (Number(orc.base?.fortalezaTotal) || 0)
+        : cats
+            .filter(c => c.caixa === 'base' && c.tipo === 'conta' && !_categoriaParcelasQuitada(c))
+            .reduce((s, c) => s + (Number(c.valor) || 0), 0);
+
+    // 3. Dívidas (Futuro) + Compromissos ativos do cartão (ou Futuro aproximado no N1)
+    const dividasFuturo = usarFallbackN1
+        ? (Number(orc.futuro?.total) || 0)
+        : cats
+            .filter(c => c.caixa === 'futuro' && c.subtipo === 'divida' && !_categoriaParcelasQuitada(c))
+            .reduce((s, c) => s + (Number(c.valor) || 0), 0);
 
     const compromissos = (orc.compromissos || [])
         .filter(c => c.estado === 'ativa' && c.tipo === 'parcelado')
@@ -19054,6 +19200,7 @@ function calcularMinimoExistencial(orc) {
         pisoLegal: pisoLegal,           // sempre o valor legal de referência
         pisoUsado: pisoUsado,           // o que a pessoa está usando (pode ser ajustado)
         ajusteAplicado: ajusteAplicado,
+        usandoEstimativaN1: usarFallbackN1,
         valorPorPessoa: valorPorPessoa,
         dataVigencia: cfgPiso.dataVigencia || null,
         fonte: cfgPiso.fonte || null,
@@ -27310,6 +27457,9 @@ function n4ExportarFicha() {
     linhas.push('Garantia: ' + (c.garantia && c.garantia.tipo ? c.garantia.tipo : 'não informada'));
     linhas.push('');
     linhas.push('2. Renda e piso');
+    if (minEx.usandoEstimativaN1) {
+        linhas.push('Observação: estimativa com valores aproximados informados no Nível 1.');
+    }
     linhas.push('Renda total cadastrada: ' + formatarMoeda(minEx.rendaTotal));
     linhas.push('Boletos (Base): ' + formatarMoeda(minEx.boletosBase));
     linhas.push('Dívidas / parcelas: ' + formatarMoeda(minEx.dividas));
@@ -28061,15 +28211,29 @@ function _calcFormatarResultado(n) {
   return Number(n).toFixed(2).replace('.', ',');
 }
 
+let _calcPreCarregado = false;
+
 function abrirCalculadora() {
   // Reforço: tenta de novo (em geral o foco já foi pro botão; o alvo vem do focusin)
   calcCapturarCampoAlvo();
   document.getElementById('modal-calculadora').style.display = 'flex';
-  calcValorAtual = '0';
+
+  let inicial = '0';
+  _calcPreCarregado = false;
+  if (calcCampoAlvo && CALC_ABRIR_AUTO_IDS.has(calcCampoAlvo.id)) {
+    const raw = String(calcCampoAlvo.value || '').replace(',', '.').trim();
+    const num = parseFloat(raw);
+    if (!isNaN(num) && num > 0) {
+      inicial = Number.isInteger(num) ? String(num) : Number(num).toFixed(2).replace('.', ',');
+      _calcPreCarregado = true;
+    }
+  }
+  calcValorAtual = inicial;
   document.getElementById('calc-display').innerText = calcValorAtual;
 }
 
 function fecharCalculadora() {
+  _calcPreCarregado = false;
   document.getElementById('modal-calculadora').style.display = 'none';
 }
 
@@ -28078,7 +28242,9 @@ function calcDigitar(tecla) {
 
   if (tecla === 'C') {
     calcValorAtual = '0';
+    _calcPreCarregado = false;
   } else if (tecla === '=') {
+    _calcPreCarregado = false;
     try {
       let expressaoLimpa = calcValorAtual.replace(/,/g, '.');
       if (/^[0-9+\-*/.]+$/.test(expressaoLimpa)) {
@@ -28089,11 +28255,13 @@ function calcDigitar(tecla) {
       calcValorAtual = 'Erro';
     }
   } else {
-    if (calcValorAtual === '0' || calcValorAtual === 'Erro') {
-      calcValorAtual = tecla;
+    const ehOperador = tecla === '+' || tecla === '-' || tecla === '*' || tecla === '/';
+    if (calcValorAtual === '0' || calcValorAtual === 'Erro' || (_calcPreCarregado && !ehOperador)) {
+      calcValorAtual = tecla === ',' ? '0,' : tecla;
     } else {
       calcValorAtual += tecla;
     }
+    _calcPreCarregado = false;
   }
 
   display.innerText = calcValorAtual;
