@@ -3,286 +3,736 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Assistente GENTE - Ecossistema</title>
+    <title>Assistente GENTE - Centro de Inteligência</title>
     
     <script src="https://cdnjs.cloudflare.com/ajax/libs/lz-string/1.4.4/lz-string.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script src="https://unpkg.com/html5-qrcode"></script>
     <script src="https://cdn.tailwindcss.com"></script>
 
-   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>⌚</text></svg>">
-   
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>⌚</text></svg>">
 
-   <style>
-    :root {
-        --fundo: #E0E0E0; --borda: #4A4A4A; --texto: #4A4A4A;
-        --azul: #1D3557; --vermelho: #8C1F28; --marrom: #7A4B29;
-        --verde: #2A574A; --arcos: #787878; --branco: #ffffff;
-    }
+    <style>
+        :root {
+            --fundo: #E8E8E8;
+            --borda: #4A4A4A;
+            --texto: #4A4A4A;
+            --azul: #1D3557;
+            --vermelho: #8C1F28;
+            --marrom: #7A4B29;
+            --verde: #2A574A;
+            --arcos: #787878;
+            --branco: #ffffff;
+        }
 
-    body { background-color: var(--fundo); font-family: 'Segoe UI', Roboto, sans-serif; margin: 0; padding: 0; height: 100vh; display: flex; flex-direction: column; color: var(--texto); }
-    
-    .viewport { flex: 1; overflow-y: auto; padding: 15px; padding-bottom: 90px; }
-    
-    .tela-container { display: none; max-width: 900px; margin: 0 auto; min-height: 100vh; }
-    
-    /* A classe active-tela agora tem animação de entrada */
-    .active-tela { display: block; animation: fadeInUp 0.5s ease-out; }
-    @keyframes fadeInUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        * { box-sizing: border-box; }
 
-    h2 { margin-top: 0; margin-bottom: 10px; text-transform: uppercase; letter-spacing: 1px; font-size: 1.4rem; color: var(--azul); font-weight: 800; border-bottom: 2px solid var(--vermelho); padding-bottom: 5px; }
-    p.subtitle { margin: 0 0 20px 0; font-size: 0.9rem; color: var(--arcos); font-weight: 500; }
-    
-    .card-gente { background: var(--branco); border: 1px solid #ccc; border-left: 5px solid var(--azul); border-radius: 8px; padding: 15px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); margin-bottom: 10px; }
+        body {
+            background-color: var(--fundo);
+            font-family: 'Segoe UI', Roboto, -apple-system, sans-serif;
+            margin: 0;
+            padding: 0;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            color: var(--texto);
+        }
 
-    /* Botões e Inputs */
-    .hub-controls { display: flex; gap: 10px; margin-bottom: 15px; }
-    .btn-hub { 
-        flex: 1; 
-        padding: 12px; 
-        border: 1px solid rgba(0,0,0,0.1); /* Borda sutil ao redor */
-        border-bottom: 4px solid rgba(0,0,0,0.3); /* Esta é a mágica do relevo! */
-        border-radius: 6px; 
-        color: white; 
-        font-weight: bold; 
-        cursor: pointer; 
-        text-transform: uppercase; 
-        font-size: 0.75rem; 
-        transition: all 0.1s ease-in-out; /* Transição mais rápida e em todas as propriedades */
-        box-shadow: 0 2px 4px rgba(0,0,0,0.2); 
-    }
-    
-    /* Quando o usuário clica no botão, ele "afunda" */
-    .btn-hub:active { 
-        border-bottom-width: 1px; /* O relevo some */
-        transform: translateY(3px); /* O botão desce fisicamente */
-        box-shadow: 0 1px 2px rgba(0,0,0,0.2); /* A sombra diminui */
-        opacity: 0.9;
-    }
-    .bg-azul { background-color: var(--azul); }
-    .bg-marrom { background-color: var(--marrom); }
-    .bg-verde { background-color: var(--verde); }
-    .bg-vermelho { background-color: var(--vermelho); } 
-    .bg-arcos { background-color: var(--arcos); }
+        .viewport {
+            flex: 1;
+            overflow-y: auto;
+            padding: 16px;
+            padding-bottom: 90px;
+        }
 
-    /* Componentes Gerais */
-    #gente-reader { display: none; margin-bottom: 15px; border-radius: 8px; overflow: hidden; background: black; border: 4px solid var(--azul); }
-    #gente-qrcode-output { display: none; flex-direction: column; align-items: center; margin-bottom: 15px; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); border-top: 5px solid var(--marrom); }
-    .explorer-container { background: #fff; border: 1px solid #bbb; border-radius: 6px; min-height: 300px; overflow: hidden; box-shadow: inset 0 0 10px rgba(0,0,0,0.05); }
-    .address-bar { background: var(--azul); color: white; padding: 15px; font-size: 0.8rem; font-family: monospace; border-bottom: 3px solid var(--vermelho); }
-    
-    /* Estilos da Árvore */
-    .module-wrapper { border-bottom: 1px solid #ddd; }
-    .module-header { display: flex; align-items: center; padding: 12px 15px; background: #f4f4f4; cursor: pointer; font-weight: bold; color: var(--azul); transition: background 0.2s; }
-    .module-header:hover { background: #e0e0e0; }
-    .tools-container { display: none; background: transparent !important; border-left: none !important; padding: 5px 10px !important; }
-    .tool-header { background-color: #ffffff; border: 1px solid #dcdcdc; border-radius: 6px; padding: 10px 12px !important; margin-bottom: 6px !important; box-shadow: 0 1px 3px rgba(0,0,0,0.05); display: flex; align-items: center; cursor: pointer; }
-    .file-row { padding: 12px 15px; border-bottom: 1px solid #f0f0f0; display: flex; justify-content: space-between; align-items: center; }
-    .file-row:hover { background: #eef4ff; }
+        .tela-container {
+            display: none;
+            max-width: 920px;
+            margin: 0 auto;
+            min-height: calc(100vh - 100px);
+        }
 
-    /* Menu Inferior (Inicialmente Oculto) */
-    .nav-tabs { position: fixed; bottom: 0; left: 0; width: 100%; height: 70px; background: var(--azul); display: none; justify-content: space-around; box-shadow: 0 -4px 10px rgba(0,0,0,0.15); z-index: 1000; }
-    .tab-item { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #aab8c2; cursor: pointer; border: none; background: none; transition: 0.2s; }
-    .tab-item.active { color: white; background: rgba(255,255,255,0.1); border-top: 4px solid var(--vermelho); }
-    .tab-icon { font-size: 1.4rem; margin-bottom: 4px; }
-    .tab-label { font-size: 0.7rem; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px; }
+        .active-tela {
+            display: block;
+            animation: fadeInUp 0.45s ease-out;
+        }
 
-    /* Utilitários Visuais */
-    .led-indicator { width: 10px; height: 10px; border-radius: 50%; background: #ccc; box-shadow: inset 0 0 2px rgba(0,0,0,0.3); flex-shrink: 0; margin-left: 10px; }
-    .led-on { background: var(--verde); box-shadow: 0 0 5px var(--verde); }
-    
-    /* Animações */
-    .tools-container.open, .files-container.open { display: block; animation: slideDown 0.3s ease-out; }
-    .files-container { display: none; padding-left: 15px; border-left: 2px solid #e0e0e0; margin-left: 10px; background-color: #f9f9f9; }
-    .arrow { display: inline-block; transition: transform 0.2s; width: 20px; text-align: center; color: var(--arcos); }
-    .open > .arrow { transform: rotate(90deg); color: var(--azul); }
-    @keyframes slideDown { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes fadeInUp {
+            from { opacity: 0; transform: translateY(12px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
 
-    /* ESTILOS DA TELA INTRO */
-    .intro-card {
-        background: white; 
-        border-radius: 8px; 
-        padding: 8px;
-        /* Relevo azul escuro embaixo */
-        border: 1px solid #e2e8f0; 
-        border-bottom: 4px solid var(--azul); 
-        box-shadow: 0 4px 6px rgba(0,0,0,0.05); 
-        text-align: center; 
-        transition: all 0.1s ease-in-out;
-        display: flex; 
-        flex-direction: column; 
-        align-items: center; 
-        justify-content: center;
-        cursor: pointer;
-    }
-    
-    /* Efeito ao passar o mouse */
-    .intro-card:hover { 
-        transform: translateY(-2px); 
-        box-shadow: 0 6px 12px rgba(29, 53, 87, 0.15); /* Sombra azulada */
-    }
+        h2 {
+            margin-top: 0;
+            margin-bottom: 8px;
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            font-size: 1.35rem;
+            color: var(--azul);
+            font-weight: 800;
+            border-bottom: 2px solid var(--vermelho);
+            padding-bottom: 6px;
+        }
 
-    /* Efeito de clique (afundar) */
-    .intro-card:active {
-        transform: translateY(2px);
-        border-bottom-width: 1px; /* Reduz o relevo */
-        margin-bottom: 3px; /* Compensa o espaço para não empurrar os itens abaixo */
-    }
-    .intro-icon { font-size: 1.5rem; margin-bottom: 5px; display: block; }
-    .intro-title { font-size: 0.75rem; font-weight: 800; color: var(--azul); text-transform: uppercase; margin-bottom: 2px; }
-    .intro-desc { font-size: 0.6rem; color: #666; line-height: 1.1; }
-</style>
+        p.subtitle {
+            margin: 0 0 18px 0;
+            font-size: 0.9rem;
+            color: var(--arcos);
+            font-weight: 500;
+        }
 
+        .card-gente {
+            background: var(--branco);
+            border: 1px solid #ccc;
+            border-left: 5px solid var(--azul);
+            border-radius: 8px;
+            padding: 16px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.06);
+            margin-bottom: 12px;
+        }
+
+        /* Botões */
+        .hub-controls { display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+
+        .btn-hub {
+            flex: 1;
+            min-width: 120px;
+            padding: 12px 14px;
+            border: 1px solid rgba(0,0,0,0.1);
+            border-bottom: 4px solid rgba(0,0,0,0.28);
+            border-radius: 6px;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+            text-transform: uppercase;
+            font-size: 0.75rem;
+            transition: all 0.1s ease-in-out;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.18);
+            text-align: center;
+        }
+
+        .btn-hub:active {
+            border-bottom-width: 1px;
+            transform: translateY(3px);
+            box-shadow: 0 1px 2px rgba(0,0,0,0.2);
+            opacity: 0.9;
+        }
+
+        .bg-azul { background-color: var(--azul); }
+        .bg-marrom { background-color: var(--marrom); }
+        .bg-verde { background-color: var(--verde); }
+        .bg-vermelho { background-color: var(--vermelho); }
+        .bg-arcos { background-color: var(--arcos); }
+
+        /* Componentes existentes */
+        #gente-reader {
+            display: none;
+            margin-bottom: 15px;
+            border-radius: 8px;
+            overflow: hidden;
+            background: black;
+            border: 4px solid var(--azul);
+        }
+
+        #gente-qrcode-output {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            margin-bottom: 15px;
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            border-top: 5px solid var(--marrom);
+        }
+
+        .explorer-container {
+            background: #fff;
+            border: 1px solid #bbb;
+            border-radius: 6px;
+            min-height: 280px;
+            overflow: hidden;
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.05);
+        }
+
+        .address-bar {
+            background: var(--azul);
+            color: white;
+            padding: 14px;
+            font-size: 0.8rem;
+            font-family: monospace;
+            border-bottom: 3px solid var(--vermelho);
+        }
+
+        .module-wrapper { border-bottom: 1px solid #ddd; }
+        .module-header {
+            display: flex;
+            align-items: center;
+            padding: 12px 15px;
+            background: #f4f4f4;
+            cursor: pointer;
+            font-weight: bold;
+            color: var(--azul);
+            transition: background 0.2s;
+        }
+        .module-header:hover { background: #e0e0e0; }
+
+        .tools-container {
+            display: none;
+            background: transparent !important;
+            border-left: none !important;
+            padding: 5px 10px !important;
+        }
+
+        .tool-header {
+            background-color: #ffffff;
+            border: 1px solid #dcdcdc;
+            border-radius: 6px;
+            padding: 10px 12px !important;
+            margin-bottom: 6px !important;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+            display: flex;
+            align-items: center;
+            cursor: pointer;
+        }
+
+        .file-row {
+            padding: 12px 15px;
+            border-bottom: 1px solid #f0f0f0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .file-row:hover { background: #eef4ff; }
+
+        .tools-container.open, .files-container.open {
+            display: block;
+            animation: slideDown 0.3s ease-out;
+        }
+
+        .files-container {
+            display: none;
+            padding-left: 15px;
+            border-left: 2px solid #e0e0e0;
+            margin-left: 10px;
+            background-color: #f9f9f9;
+        }
+
+        .arrow {
+            display: inline-block;
+            transition: transform 0.2s;
+            width: 20px;
+            text-align: center;
+            color: var(--arcos);
+        }
+        .open > .arrow { transform: rotate(90deg); color: var(--azul); }
+
+        @keyframes slideDown {
+            from { opacity: 0; transform: translateY(-5px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .led-indicator {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #ccc;
+            box-shadow: inset 0 0 2px rgba(0,0,0,0.3);
+            flex-shrink: 0;
+            margin-left: 10px;
+        }
+        .led-on {
+            background: var(--verde);
+            box-shadow: 0 0 5px var(--verde);
+        }
+
+        /* ========== NAVEGAÇÃO INFERIOR ========== */
+        .nav-tabs {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 70px;
+            background: var(--azul);
+            display: none;
+            justify-content: space-around;
+            box-shadow: 0 -4px 12px rgba(0,0,0,0.15);
+            z-index: 1000;
+        }
+
+        .tab-item {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: #aab8c2;
+            cursor: pointer;
+            border: none;
+            background: none;
+            transition: 0.2s;
+            font-family: inherit;
+        }
+        .tab-item.active {
+            color: white;
+            background: rgba(255,255,255,0.1);
+            border-top: 4px solid var(--vermelho);
+        }
+        .tab-icon { font-size: 1.35rem; margin-bottom: 3px; }
+        .tab-label {
+            font-size: 0.65rem;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+        }
+
+        /* ========== NOVOS ESTILOS: CAPA, CADASTRO, HUB ========== */
+        .capa-hero {
+            text-align: center;
+            padding: 28px 10px 10px;
+        }
+
+        .capa-logo {
+            font-size: 3.4rem;
+            line-height: 1;
+            margin-bottom: 4px;
+        }
+
+        .capa-title {
+            color: var(--azul);
+            font-size: 2rem;
+            font-weight: 900;
+            letter-spacing: -0.5px;
+            margin: 0;
+        }
+
+        .capa-tagline {
+            color: var(--vermelho);
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            font-size: 0.7rem;
+            margin: 6px 0 18px;
+        }
+
+        .dor-card {
+            background: white;
+            border-radius: 10px;
+            padding: 16px 18px;
+            margin-bottom: 12px;
+            border: 1px solid #e2e8f0;
+            border-left: 5px solid var(--vermelho);
+            box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+        }
+
+        .dor-card .dor-label {
+            font-size: 0.65rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            color: var(--vermelho);
+            letter-spacing: 0.8px;
+            margin-bottom: 4px;
+        }
+
+        .dor-card .dor-text {
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: var(--azul);
+            margin-bottom: 8px;
+            line-height: 1.35;
+        }
+
+        .dor-card .solucao-label {
+            font-size: 0.65rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            color: var(--verde);
+            letter-spacing: 0.8px;
+            margin-bottom: 3px;
+        }
+
+        .dor-card .solucao-text {
+            font-size: 0.85rem;
+            color: #444;
+            line-height: 1.4;
+        }
+
+        .btn-principal {
+            display: block;
+            width: 100%;
+            max-width: 360px;
+            margin: 22px auto 8px;
+            padding: 16px 24px;
+            background: var(--azul);
+            color: white;
+            border: none;
+            border-bottom: 5px solid #0f1f33;
+            border-radius: 10px;
+            font-size: 0.95rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+            cursor: pointer;
+            box-shadow: 0 4px 14px rgba(29,53,87,0.3);
+            transition: all 0.12s;
+        }
+        .btn-principal:active {
+            transform: translateY(3px);
+            border-bottom-width: 2px;
+        }
+
+        .btn-secundario {
+            background: transparent;
+            border: 2px solid var(--azul);
+            color: var(--azul);
+            border-bottom-width: 4px;
+            box-shadow: none;
+        }
+
+        /* Cadastro */
+        .form-group {
+            margin-bottom: 14px;
+        }
+        .form-group label {
+            display: block;
+            font-size: 0.75rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            color: var(--azul);
+            margin-bottom: 5px;
+            letter-spacing: 0.5px;
+        }
+        .form-group input {
+            width: 100%;
+            padding: 12px 14px;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            font-size: 1rem;
+            background: white;
+            color: var(--texto);
+        }
+        .form-group input:focus {
+            outline: none;
+            border-color: var(--azul);
+            box-shadow: 0 0 0 3px rgba(29,53,87,0.15);
+        }
+
+        /* Hub - Portas de caminho */
+        .path-card {
+            background: white;
+            border-radius: 12px;
+            padding: 22px 20px;
+            margin-bottom: 14px;
+            border: 1px solid #e2e8f0;
+            border-bottom: 5px solid var(--azul);
+            box-shadow: 0 3px 10px rgba(0,0,0,0.06);
+            cursor: pointer;
+            transition: all 0.15s;
+            text-align: left;
+        }
+        .path-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 16px rgba(29,53,87,0.12);
+        }
+        .path-card:active {
+            transform: translateY(1px);
+            border-bottom-width: 2px;
+        }
+        .path-card.projetos {
+            border-bottom-color: var(--vermelho);
+        }
+        .path-icon {
+            font-size: 1.8rem;
+            margin-bottom: 8px;
+            display: block;
+        }
+        .path-title {
+            font-size: 1.15rem;
+            font-weight: 800;
+            color: var(--azul);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 6px;
+        }
+        .path-desc {
+            font-size: 0.85rem;
+            color: #555;
+            line-height: 1.4;
+        }
+
+        /* Atalhos de ferramentas do caminho */
+        .tools-quick-access {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+            margin-bottom: 18px;
+        }
+        @media (min-width: 640px) {
+            .tools-quick-access { grid-template-columns: repeat(3, 1fr); }
+        }
+        .tool-link {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            text-decoration: none;
+            background: white;
+            border: 1px solid #e2e8f0;
+            border-bottom: 4px solid var(--azul);
+            border-radius: 8px;
+            padding: 12px 8px;
+            transition: all 0.12s;
+            min-height: 78px;
+        }
+        .tool-link:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(29,53,87,0.12);
+        }
+        .tool-link:active {
+            transform: translateY(1px);
+            border-bottom-width: 2px;
+        }
+        .tool-link .tool-emoji {
+            font-size: 1.4rem;
+            margin-bottom: 4px;
+        }
+        .tool-link .tool-name {
+            font-size: 0.72rem;
+            font-weight: 800;
+            color: var(--azul);
+            text-transform: uppercase;
+            letter-spacing: 0.3px;
+        }
+        .tool-link .tool-desc {
+            font-size: 0.62rem;
+            color: #777;
+            margin-top: 2px;
+            line-height: 1.2;
+        }
+        .tool-link.accent-red { border-bottom-color: var(--vermelho); }
+        .tool-link.accent-green { border-bottom-color: var(--verde); }
+        .tool-link.accent-brown { border-bottom-color: var(--marrom); }
+
+        /* Botão voltar ao Hub */
+        .btn-voltar-hub {
+            background: rgba(255,255,255,0.12);
+            color: #aab8c2;
+            border-left: 1px solid rgba(255,255,255,0.1);
+        }
+        .btn-voltar-hub:hover,
+        .btn-voltar-hub.active {
+            color: white;
+            background: rgba(255,255,255,0.18);
+        }
+
+        /* Utilitários */
+        .text-center { text-align: center; }
+        .mt-2 { margin-top: 8px; }
+        .mt-3 { margin-top: 12px; }
+        .mt-4 { margin-top: 16px; }
+        .mb-2 { margin-bottom: 8px; }
+        .mb-3 { margin-bottom: 12px; }
+        .hidden { display: none !important; }
+    </style>
 </head>
 <body>
 <div class="viewport">
-    
-    <div id="tela-intro" class="tela-container active-tela">
-        <div style="text-align: center; padding: 20px 0;">
-            <div style="font-size: 4rem; margin-bottom: -10px;">⌚</div>
-            <h1 style="color: var(--azul); font-size: 2.5rem; font-weight: 900; letter-spacing: -1px; margin: 0;">Assistente GENTE</h1>
-            <p style="color: var(--vermelho); font-weight: bold; text-transform: uppercase; letter-spacing: 2px; font-size: 0.5rem; margin-top: 5px;">Centralize evidências, integre diagnósticos<br>orquestre a estratégia do ecossistema<br>no único Hub seguro</p>
+
+    <!-- ==================== TELA CAPA ==================== -->
+    <div id="tela-capa" class="tela-container active-tela">
+        <div class="capa-hero">
+            <div class="capa-logo">⌚</div>
+            <h1 class="capa-title">Assistente GENTE</h1>
+            <p class="capa-tagline">Centro de Inteligência e Orquestração</p>
         </div>
 
-      <a href="index.html" target="_blank" class="card-gente" 
-   style="text-decoration: none; display: block; cursor: pointer; text-align: center; background: linear-gradient(145deg, #ffffff, #f0f0f0); border-left: none; border-bottom: 4px solid var(--azul);">
-    
-    <h3 style="display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--azul); margin: 0; text-transform: uppercase; font-size: 1rem;">
-        
-        <img src="Logo-GENTE-4.png" alt="Logo GENTE" style="height: 22px; width: auto;">
-        
-        <span>Ecossistema GENTE</span>
-    </h3>
+        <div style="max-width: 520px; margin: 0 auto;">
+            <h2 style="font-size: 1.5rem; border: none; text-align: center; margin-bottom: 6px;">Pare de decidir no escuro.</h2>
+            <p style="text-align: center; font-size: 0.95rem; color: #555; margin-bottom: 22px; line-height: 1.45;">
+                Centralize evidências, meça a maturidade do seu ecossistema e orquestre projetos com método — em um único hub seguro.
+            </p>
 
-    <p style="font-size: 0.75rem; margin-top: 10px; line-height: 1.4; color: #4A4A4A;">
-        Gestão de Equipes do Negócio no Trabalho Efetivo.
-    </p>
-</a>
+            <!-- Dores → Soluções -->
+            <div class="dor-card">
+                <div class="dor-label">Dor</div>
+                <div class="dor-text">Decisões baseadas em opiniões e evidências dispersas</div>
+                <div class="solucao-label">Solução</div>
+                <div class="solucao-text">Centraliza e organiza evidências de todas as ferramentas do ecossistema em um cofre único e auditável.</div>
+            </div>
 
-<div style="margin-top: 15px;">
-    <p style="text-align: center; font-size: 0.7rem; font-weight: bold; text-transform: uppercase; color: var(--vermelho); margin-bottom: 10px;">
-        Cadeia GENTE - Projetos
-    </p>
-    <div class="grid grid-cols-2 gap-3">
-        <a href="peixe-voador.html" target="_blank" class="intro-card" style="text-decoration: none; border-bottom-color: var(--vermelho);">
-            <span class="intro-icon">🐠</span>
-            <span class="intro-title"> Peixe-Voador</span>
-            <span class="intro-desc">Diagnóstico CATWOE</span>
-        </a>
-        <a href="nexo.html" target="_blank" class="intro-card" style="text-decoration: none; border-bottom-color: var(--vermelho);">
-            <span class="intro-icon">🔗</span>
-            <span class="intro-title">Nexo</span>
-            <span class="intro-desc">Decisão Técnica</span>
-        </a>
-        <a href="aporte.html" target="_blank" class="intro-card" style="text-decoration: none; border-bottom-color: var(--vermelho);">
-            <span class="intro-icon">💎</span>
-            <span class="intro-title">Aporte</span>
-            <span class="intro-desc">STRL & Viabilidade</span>
-        </a>
-        <a href="plays.html" target="_blank" class="intro-card" style="text-decoration: none; border-bottom-color: var(--vermelho);">
-            <span class="intro-icon">♟️</span>
-            <span class="intro-title">Plays</span>
-            <span class="intro-desc">Governança & Nash</span>
-        </a>
+            <div class="dor-card">
+                <div class="dor-label">Dor</div>
+                <div class="dor-text">Falta de visão sobre o nível de maturidade da gestão</div>
+                <div class="solucao-label">Solução</div>
+                <div class="solucao-text">Diagnostica a maturidade em tempo real nas 6 dimensões estratégicas e mostra exatamente onde estão as lacunas.</div>
+            </div>
+
+            <div class="dor-card">
+                <div class="dor-label">Dor</div>
+                <div class="dor-text">Projetos que avançam sem conexão metodológica entre as etapas</div>
+                <div class="solucao-label">Solução</div>
+                <div class="solucao-text">Orquestra a jornada completa: Diagnóstico Sistêmico → Decisão Técnica → Aporte → Governança.</div>
+            </div>
+
+            <p style="text-align: center; font-size: 0.9rem; color: #444; margin: 20px 0 8px; line-height: 1.45; font-weight: 500;">
+                Mais do que um repositório de dados: um sistema que transforma diagnósticos em decisões e decisões em projetos coerentes.
+            </p>
+
+            <button class="btn-principal" onclick="irParaCadastro()">
+                Cadastrar e acessar o Hub
+            </button>
+            <p style="text-align: center; font-size: 0.75rem; color: #888; margin-top: 10px;">
+                Cadastro rápido. Experiência personalizada.<br>Seus dados ficam sob seu controle.
+            </p>
+
+            <p style="text-align: center; margin-top: 28px; font-size: 0.7rem; color: #aaa;">
+                Ecossistema GENTE — Gestão com método
+            </p>
+        </div>
     </div>
-</div>
 
-<div style="margin-top: 15px;">
-    <p style="text-align: center; font-size: 0.7rem; font-weight: bold; text-transform: uppercase; color: var(--azul); margin-bottom: 10px;">Módulo 1: Planejamento Ágil</p>
-    
-    <div class="grid grid-cols-2 gap-3">
-        
-        <a href="forense.html" target="_blank" class="intro-card" style="text-decoration: none; cursor: pointer;">
-            <span class="intro-icon">🔎︎</span>
-            <span class="intro-title">Forense</span>
-            <span class="intro-desc">Auditoria de Fatos e Evidências</span>
-        </a>
+    <!-- ==================== TELA CADASTRO ==================== -->
+    <div id="tela-cadastro" class="tela-container">
+        <div style="max-width: 420px; margin: 0 auto; padding-top: 20px;">
+            <div class="text-center mb-3">
+                <div style="font-size: 2.4rem;">⌚</div>
+                <h2 style="border: none; font-size: 1.4rem; margin-bottom: 4px;">Crie sua conta</h2>
+                <p class="subtitle" style="margin-bottom: 20px;">Experiência personalizada no Assistente GENTE</p>
+            </div>
 
-        <a href="peixe-voador.html" target="_blank" class="intro-card" style="text-decoration: none; cursor: pointer;">
-            <span class="intro-icon">🐠</span>
-            <span class="intro-title">Peixe-Voador</span>
-            <span class="intro-desc">Causalidade e Visão Sistêmica</span>
-        </a>
+            <div class="card-gente" style="border-left-color: var(--azul);">
+                <form id="form-cadastro" onsubmit="finalizarCadastro(event)">
+                    <div class="form-group">
+                        <label for="cad-nome">Nome completo *</label>
+                        <input type="text" id="cad-nome" required placeholder="Como devemos te chamar?" autocomplete="name">
+                    </div>
+                    <div class="form-group">
+                        <label for="cad-email">E-mail *</label>
+                        <input type="email" id="cad-email" required placeholder="seu@email.com" autocomplete="email">
+                    </div>
+                    <div class="form-group">
+                        <label for="cad-empresa">Empresa / Organização</label>
+                        <input type="text" id="cad-empresa" placeholder="Opcional">
+                    </div>
+                    <div class="form-group">
+                        <label for="cad-cargo">Cargo / Função</label>
+                        <input type="text" id="cad-cargo" placeholder="Opcional">
+                    </div>
 
-        <a href="criter.html" target="_blank" class="intro-card" style="text-decoration: none; cursor: pointer;">
-            <span class="intro-icon">⚖</span>
-            <span class="intro-title">Criter</span>
-            <span class="intro-desc">Matriz de Decisão Multicritério</span>
-        </a>
+                    <p style="font-size: 0.72rem; color: #777; line-height: 1.4; margin: 12px 0 18px;">
+                        Seus dados são usados apenas para personalizar sua experiência e melhorar o Ecossistema GENTE. Nenhum dado é compartilhado com terceiros.
+                    </p>
 
-        <a href="anp-solver.html" target="_blank" class="intro-card" style="text-decoration: none; cursor: pointer;">
-            <span class="intro-icon">🕸️</span>
-            <span class="intro-title">ANP-Solver</span>
-            <span class="intro-desc">Priorização em Rede e Influência</span>
-        </a>
+                    <button type="submit" class="btn-principal" style="margin-top: 0;">
+                        Concluir cadastro e entrar
+                    </button>
+                </form>
+            </div>
 
-        <a href="plan.html" target="_blank" class="intro-card" style="text-decoration: none; cursor: pointer;">
-            <span class="intro-icon">📋</span>
-            <span class="intro-title">Plan</span>
-            <span class="intro-desc">Execução Tática e Kanban</span>
-        </a>
-
-        <a href="plays.html" target="_blank" class="intro-card" style="text-decoration: none; cursor: pointer;">
-            <span class="intro-icon">♟️</span>
-            <span class="intro-title">Plays</span>
-            <span class="intro-desc">Política e Mapa de Stakeholders</span>
-        </a>
-      </div>
-   </div>
-     <div id="card-inspiracao" class="card-gente" style="margin-top: 25px; width: 100%; border-radius: 15px; padding: 15px; border-width: 1px; border-style: solid; backdrop-filter: blur(5px); display:none;">
-    <div style="font-size: 0.7rem; text-transform: uppercase; letter-spacing: 2px; color: #f1c40f; margin-bottom: 12px;">💡 Inspiração do Dia</div>
-
-    <div id="txt-frase-dia" style="font-size: 1rem; font-style: italic; line-height: 1.4; margin-bottom: 8px; min-height:40px;">
+            <p class="text-center mt-3" style="font-size: 0.75rem;">
+                <a href="#" onclick="voltarParaCapa(); return false;" style="color: var(--arcos);">← Voltar</a>
+            </p>
         </div>
-    
-    <div id="txt-autor-dia" style="font-size: 0.8rem; font-weight: bold; text-align: right; color: #f1c40f">
-        </div>
-</div>
-    <div style="display: flex; gap: 10px; margin-top: 15px;">
-    <button onclick="compartilharFraseImagem(event)" 
-            style="background: #27ae60; border: none; padding: 10px 20px; border-radius: 20px; color: white; font-size: 0.8rem; display: flex; align-items: center; justify-content: center; gap: 8px; flex: 1; cursor: pointer; box-shadow: 0 4px 6px rgba(0,0,0,0.2);">
-        Compartilhar frase
-    </button>
-    <button onclick="entrarNoSistema()" 
-            style="background: var(--azul); border: none; padding: 10px 20px; border-radius: 20px; color: white; font-size: 0.8rem; display: flex; align-items: center; justify-content: center; gap: 8px; flex: 1; cursor: pointer; box-shadow: 0 4px 6px rgba(29, 53, 87, 0.3);">
-        Assistente GENTE
-    </button>
-    		
-</div>
-<div style="text-align: center; margin-top: 15px; width: 100%;">
-            <a href="https://www.ecossistemagente.com.br/debriefing.html" target="_blank" style="
-                background-color: rgba(255, 255, 255, 0.2); /* Ajustado para transparente para combinar com a tela */
-                color: var(--arcos);
-                padding: 10px 20px;
-                text-decoration: none;
-                font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-                font-weight: normal;
-                border: 1px solid rgba(255,255,255,0.4);
-                border-radius: 20px;
-                font-size: 0.9rem;
-                display: inline-block;
-                backdrop-filter: blur(5px);
-            ">
-                ⭐ Avaliar esta versão
-            </a>
-        </div>
-
-
-           <p style="text-align: center; margin-top: 20px; font-size: 0.6rem; color: #aaa;">
-            IndexedDB e rede offline
-        </p>
     </div>
-   
 
-    <div id="tela-Link" class="tela-container">
+    <!-- ==================== TELA HUB ==================== -->
+    <div id="tela-hub" class="tela-container">
+        <div style="padding-top: 10px;">
+            <div class="mb-3">
+                <h2 id="hub-saudacao" style="border: none; font-size: 1.5rem; margin-bottom: 2px;">Olá</h2>
+                <p class="subtitle" style="margin-bottom: 16px;">Bem-vindo ao Centro de Inteligência do Ecossistema GENTE</p>
+            </div>
+
+            <!-- Frase do Dia -->
+            <div id="card-inspiracao" class="card-gente" style="border-left-color: #f1c40f; background: linear-gradient(135deg, #fffef5, #fff); display: none;">
+                <div style="font-size: 0.7rem; text-transform: uppercase; letter-spacing: 2px; color: #b8860b; margin-bottom: 10px;">💡 Inspiração do Dia</div>
+                <div id="txt-frase-dia" style="font-size: 1rem; font-style: italic; line-height: 1.4; margin-bottom: 8px; min-height: 40px;"></div>
+                <div id="txt-autor-dia" style="font-size: 0.8rem; font-weight: bold; text-align: right; color: #b8860b;"></div>
+                <div style="margin-top: 12px;">
+                    <button onclick="compartilharFraseImagem(event)" class="btn-hub bg-verde" style="width: auto; padding: 8px 16px; font-size: 0.7rem;">
+                        Compartilhar frase
+                    </button>
+                </div>
+            </div>
+
+            <p style="font-size: 0.75rem; font-weight: 800; text-transform: uppercase; color: var(--arcos); letter-spacing: 1px; margin: 22px 0 12px;">
+                Escolha seu caminho
+            </p>
+
+            <!-- Porta Gestão Estratégica -->
+            <div class="path-card" onclick="entrarNoCaminho('estrategica')">
+                <span class="path-icon">🧭</span>
+                <div class="path-title">Gestão Estratégica</div>
+                <div class="path-desc">
+                    Centralize evidências, acompanhe a maturidade do ecossistema e receba pareceres estratégicos baseados em dados reais.
+                </div>
+            </div>
+
+            <!-- Porta Projetos -->
+            <div class="path-card projetos" onclick="entrarNoCaminho('projetos')">
+                <span class="path-icon">🚀</span>
+                <div class="path-title">Projetos</div>
+                <div class="path-desc">
+                    Orquestre a jornada completa do projeto: Diagnóstico Sistêmico → Decisão Técnica → Aporte → Governança.
+                </div>
+            </div>
+
+            <p style="text-align: center; margin-top: 28px; font-size: 0.7rem; color: #aaa;">
+                Ecossistema GENTE — Gestão com método
+            </p>
+        </div>
+    </div>
+
+    <!-- ==================== CAMINHO: GESTÃO ESTRATÉGICA ==================== -->
+
+    <!-- Central (antiga Link) -->
+    <div id="tela-central" class="tela-container">
         <header class="view-header">
             <div style="display: flex; justify-content: space-between; align-items: center;">
                 <div>
-                    <h2>Link de Integração</h2>
+                    <h2>Central</h2>
                     <p class="subtitle" id="stats-topo">Hub Central de Inteligência</p>
                 </div>
             </div>
         </header>
+
+        <!-- Atalhos das ferramentas de Gestão Estratégica -->
+        <p style="font-size: 0.7rem; font-weight: 800; text-transform: uppercase; color: var(--arcos); letter-spacing: 0.8px; margin: 0 0 10px;">
+            Ferramentas do caminho
+        </p>
+        <div class="tools-quick-access">
+            <a href="forense.html" target="_blank" class="tool-link">
+                <span class="tool-emoji">🔎</span>
+                <span class="tool-name">Forense</span>
+                <span class="tool-desc">Auditoria de evidências</span>
+            </a>
+            <a href="peixe-voador.html" target="_blank" class="tool-link accent-red">
+                <span class="tool-emoji">🐠</span>
+                <span class="tool-name">Peixe-Voador</span>
+                <span class="tool-desc">Causalidade sistêmica</span>
+            </a>
+            <a href="criter.html" target="_blank" class="tool-link">
+                <span class="tool-emoji">⚖</span>
+                <span class="tool-name">Criter</span>
+                <span class="tool-desc">Decisão multicritério</span>
+            </a>
+            <a href="anp-solver.html" target="_blank" class="tool-link accent-brown">
+                <span class="tool-emoji">🕸️</span>
+                <span class="tool-name">ANP-Solver</span>
+                <span class="tool-desc">Priorização em rede</span>
+            </a>
+            <a href="plan.html" target="_blank" class="tool-link accent-green">
+                <span class="tool-emoji">📋</span>
+                <span class="tool-name">Plan</span>
+                <span class="tool-desc">Execução tática</span>
+            </a>
+            <a href="plays.html" target="_blank" class="tool-link accent-red">
+                <span class="tool-emoji">♟️</span>
+                <span class="tool-name">Plays</span>
+                <span class="tool-desc">Stakeholders & Nash</span>
+            </a>
+        </div>
 
         <div class="hub-controls">
             <button class="btn-hub bg-azul" onclick="iniciarLeitorHub()">📷 Ler QR Code</button>
@@ -290,7 +740,7 @@
         </div>
 
         <div id="gente-reader"></div>
-        
+
         <div id="gente-qrcode-output">
             <div style="width: 100%; display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
                 <span style="font-size: 0.8rem; font-weight: bold; color: var(--borda);" id="qr-export-title">Exportando Dados</span>
@@ -300,37 +750,34 @@
             <div id="qr-text-container" style="font-size: 0.6rem; word-break: break-all; background: #f0f0f0; padding: 10px; border-radius: 4px; color: #666; width: 100%; max-height: 60px; overflow-y: auto; margin-bottom: 10px;"></div>
             <button id="btn-copiar-qr" class="btn-hub bg-azul" style="width: 100%;">Copiar Código G3!</button>
         </div>
-        
+
         <div class="explorer-container">
-            <div class="address-bar" id="address-bar">
-                IndexedDB \ Historico_
-            </div>
+            <div class="address-bar" id="address-bar">Cofre GENTE \ Evidências</div>
             <div id="explorer-content">
                 <p style="padding: 20px; text-align: center; color: #888; font-size: 0.9rem;">Carregando banco de dados...</p>
             </div>
         </div>
-            
-        <div class="p-4 bg-slate-900/50 rounded-lg border border-slate-700 mt-4">
-            <h3 class="text-[10px] font-bold text-black uppercase mb-3">Segurança do Ecossistema</h3>
-            <div class="grid grid-cols-2 gap-2">
-            <button onclick="GenteDB.exportarCofre()" class="btn-hub bg-vermelho">
-                🔒 Gerar Cofre
-            </button>
-            <label class="btn-hub bg-verde text-center cursor-pointer">
-                🔓 Abrir Cofre
-                <input type="file" accept=".gente" onchange="GenteDB.importarCofre(this)" class="hidden">
-            </label>
+
+        <div class="card-gente mt-4" style="border-left-color: var(--vermelho);">
+            <h3 style="font-size: 0.75rem; font-weight: 800; text-transform: uppercase; margin: 0 0 12px; color: var(--azul);">Segurança do Ecossistema</h3>
+            <div class="hub-controls" style="margin-bottom: 0;">
+                <button onclick="GenteDB.exportarCofre()" class="btn-hub bg-vermelho">🔒 Gerar Cofre</button>
+                <label class="btn-hub bg-verde text-center cursor-pointer" style="margin: 0;">
+                    🔓 Abrir Cofre
+                    <input type="file" accept=".gente" onchange="GenteDB.importarCofre(this)" class="hidden">
+                </label>
             </div>
         </div>
     </div>
 
+    <!-- Maturidade -->
     <div id="tela-maturidade" class="tela-container">
-        <div class="mb-6">
-            <h2>Diagnóstico de Maturidade</h2>
+        <div class="mb-4">
+            <h2>Maturidade</h2>
             <p class="subtitle">Análise integrada do Ecossistema GENTE</p>
         </div>
 
-        <div class="grid grid-cols-2 md:grid-cols-3 gap-3 mb-6">
+        <div class="grid grid-cols-2 md:grid-cols-3 gap-3 mb-5">
             <div class="card-gente flex items-center justify-between py-3">
                 <div class="flex flex-col">
                     <span class="text-[11px] text-gray-800 font-black uppercase">1. Forense</span>
@@ -379,148 +826,333 @@
             <div id="radar-container" class="w-full flex justify-center py-4">
                 <div class="text-gray-400 text-[10px] italic">Aguardando dados das ferramentas...</div>
             </div>
-            
-            <button onclick="atualizarDiagnosticoMaturidade()" 
-                class="mt-6 px-8 py-3 bg-azul text-white text-[10px] font-black uppercase tracking-widest rounded-full transition-all active:scale-95 shadow-lg">
+            <button onclick="atualizarDiagnosticoMaturidade()" class="mt-4 px-8 py-3 bg-azul text-white text-[10px] font-black uppercase tracking-widest rounded-full transition-all active:scale-95 shadow-lg">
                 Atualizar Radar
             </button>
         </div>
     </div>
 
+    <!-- Estratégia -->
     <div id="tela-estrategia" class="tela-container">
-        <header class="mb-6 border-b-2 border-gray-300 pb-4">
-            <h2>Impacto no Negócio</h2>
+        <header class="mb-5 border-b-2 border-gray-300 pb-3">
+            <h2>Estratégia</h2>
             <p class="subtitle">Projeção de resultados baseada na governança GENTE</p>
         </header>
 
-        <div id="kpi-container" class="grid grid-cols-1 gap-4">
+        <div id="kpi-container" class="grid grid-cols-1 gap-3">
             <p class="text-gray-500 text-xs italic">Aguardando sincronia de dados...</p>
         </div>
 
-        <div class="mt-8 card-gente" style="border-left-color: var(--vermelho); background: #fff0f0;">
-            <h4 class="text-red-900 text-[11px] font-bold uppercase mb-2">Assistente GENTE</h4>
+        <div class="mt-6 card-gente" style="border-left-color: var(--vermelho); background: #fff8f8;">
+            <h4 class="text-red-900 text-[11px] font-bold uppercase mb-2">Parecer do Assistente GENTE</h4>
             <p id="parecer-estrategico" class="text-gray-700 text-xs leading-relaxed">
                 Sincronize ferramentas para gerar análise estratégica.
             </p>
         </div>
     </div>
-    
-<div id="tela-projetos" class="tela-container">
-    <header class="mb-4 border-b-2 border-gray-300 pb-3">
-        <h2>Orquestrador de Projetos</h2>
-        <p class="subtitle">Conexão sequencial: Peixe-Voador ➔ Nexo ➔ Aporte ➔ Plays</p>
-    </header>
 
-    <div class="hub-controls">
-        <button class="btn-hub bg-azul" onclick="criarNovoProjetoPipeline()">➕ Novo Projeto</button>
-        <button class="btn-hub bg-verde" onclick="document.getElementById('proj-json-in').click()">📥 Importar JSON</button>
-        <button class="btn-hub bg-marrom" onclick="importarG3ParaProjeto()">📋 Colar Código G3!</button>
-    </div>
-    <input type="file" id="proj-json-in" accept=".json,application/json" hidden onchange="importarArquivoParaProjeto(this)">
+    <!-- ==================== CAMINHO: PROJETOS ==================== -->
 
-    <div id="projetos-selector-box" class="card-gente" style="display:flex; gap:10px; align-items:center; justify-content:space-between; flex-wrap:wrap;">
-        <div style="flex:1; min-width:200px;">
-            <label style="font-size:0.7rem; font-weight:800; text-transform:uppercase; color:var(--azul); display:block; margin-bottom:4px;">Projeto Ativo na Esteira</label>
-            <select id="select-projeto-pipeline" onchange="selecionarProjetoPipeline(this.value)" style="width:100%; padding:8px; border:1px solid #ccc; border-radius:6px; font-weight:bold; font-size:0.85rem;"></select>
+    <!-- Pipeline -->
+    <div id="tela-pipeline" class="tela-container">
+        <header class="mb-4 border-b-2 border-gray-300 pb-3">
+            <h2>Pipeline</h2>
+            <p class="subtitle">Jornada: Peixe-Voador → Nexo → Aporte → Plays</p>
+        </header>
+
+        <!-- Atalhos das ferramentas da jornada de Projetos -->
+        <p style="font-size: 0.7rem; font-weight: 800; text-transform: uppercase; color: var(--arcos); letter-spacing: 0.8px; margin: 0 0 10px;">
+            Ferramentas da jornada
+        </p>
+        <div class="tools-quick-access" style="grid-template-columns: repeat(2, 1fr);">
+            <a href="peixe-voador.html" target="_blank" class="tool-link accent-red">
+                <span class="tool-emoji">🐠</span>
+                <span class="tool-name">Peixe-Voador</span>
+                <span class="tool-desc">Diagnóstico CATWOE</span>
+            </a>
+            <a href="nexo.html" target="_blank" class="tool-link">
+                <span class="tool-emoji">🔗</span>
+                <span class="tool-name">Nexo</span>
+                <span class="tool-desc">Decisão técnica</span>
+            </a>
+            <a href="aporte.html" target="_blank" class="tool-link accent-green">
+                <span class="tool-emoji">💎</span>
+                <span class="tool-name">Aporte</span>
+                <span class="tool-desc">STRL & Viabilidade</span>
+            </a>
+            <a href="plays.html" target="_blank" class="tool-link accent-red">
+                <span class="tool-emoji">♟️</span>
+                <span class="tool-name">Plays</span>
+                <span class="tool-desc">Governança & Nash</span>
+            </a>
         </div>
-        <button onclick="excluirProjetoPipeline()" class="btn-hub bg-vermelho" style="flex:0 0 auto; padding:10px 14px;">🗑️ Excluir</button>
+
+        <div class="hub-controls">
+            <button class="btn-hub bg-azul" onclick="criarNovoProjetoPipeline()">➕ Novo Projeto</button>
+            <button class="btn-hub bg-verde" onclick="document.getElementById('proj-json-in').click()">📥 Importar JSON</button>
+            <button class="btn-hub bg-marrom" onclick="importarG3ParaProjeto()">📋 Colar Código G3!</button>
+        </div>
+        <input type="file" id="proj-json-in" accept=".json,application/json" hidden onchange="importarArquivoParaProjeto(this)">
+
+        <div id="projetos-selector-box" class="card-gente" style="display:flex; gap:10px; align-items:center; justify-content:space-between; flex-wrap:wrap;">
+            <div style="flex:1; min-width:200px;">
+                <label style="font-size:0.7rem; font-weight:800; text-transform:uppercase; color:var(--azul); display:block; margin-bottom:4px;">Projeto Ativo</label>
+                <select id="select-projeto-pipeline" onchange="selecionarProjetoPipeline(this.value)" style="width:100%; padding:8px; border:1px solid #ccc; border-radius:6px; font-weight:bold; font-size:0.85rem;"></select>
+            </div>
+            <button onclick="excluirProjetoPipeline()" class="btn-hub bg-vermelho" style="flex:0 0 auto; padding:10px 14px;">🗑️ Excluir</button>
+        </div>
+
+        <div id="projeto-pipeline-view" class="mt-4">
+            <p class="text-gray-500 text-xs italic text-center py-6">Crie um projeto ou importe o JSON de qualquer um dos 4 artefatos para iniciar a jornada.</p>
+        </div>
     </div>
 
-    <div id="projeto-pipeline-view" class="mt-4">
-        <p class="text-gray-500 text-xs italic text-center py-6">Crie um projeto ou importe o JSON de qualquer um dos 4 artefatos para iniciar a esteira.</p>
-    </div>
-</div>
-</div> 
+    <!-- Auditoria -->
+    <div id="tela-auditoria" class="tela-container">
+        <header class="mb-4 border-b-2 border-gray-300 pb-3">
+            <h2>Auditoria</h2>
+            <p class="subtitle">Coerência metodológica entre os artefatos da jornada</p>
+        </header>
 
+        <div id="auditoria-content">
+            <div class="card-gente text-center text-xs text-gray-500 py-8">
+                Selecione ou crie um projeto no Pipeline para ver a auditoria de coerência.
+            </div>
+        </div>
+    </div>
+
+    <!-- Exportações -->
+    <div id="tela-exportacoes" class="tela-container">
+        <header class="mb-4 border-b-2 border-gray-300 pb-3">
+            <h2>Exportações</h2>
+            <p class="subtitle">Gere os arquivos de conversão entre as etapas da jornada</p>
+        </header>
+
+        <div id="exportacoes-content">
+            <div class="card-gente text-center text-xs text-gray-500 py-8">
+                Selecione um projeto no Pipeline para habilitar as exportações de conversão.
+            </div>
+        </div>
+    </div>
+
+</div><!-- /viewport -->
+
+<!-- ==================== NAVEGAÇÃO INFERIOR DINÂMICA ==================== -->
 <nav class="nav-tabs" id="main-nav">
-    <button class="tab-item active" onclick="mudarTela('tela-Link', this)">
-        <span class="tab-icon">🔄</span>
-        <span class="tab-label">Link</span>
-    </button>
-    <button class="tab-item" onclick="mudarTela('tela-maturidade', this)">
-        <span class="tab-icon">📈</span>
-        <span class="tab-label">Maturidade</span>
-    </button>
-    <button class="tab-item" onclick="mudarTela('tela-estrategia', this)">
-        <span class="tab-icon">🧬</span>
-        <span class="tab-label">Estratégia</span>
-    </button>
-    <button class="tab-item" onclick="mudarTela('tela-projetos', this)">
-    <span class="tab-icon">🚀</span>
-    <span class="tab-label">Projetos</span>
-</button>
+    <!-- Preenchida via JavaScript conforme o caminho -->
 </nav>
-<script>
 
-     // Inicia o sistema
-    window.onload = () => {
-        // Inicializa o banco em segundo plano, mas usuário fica na tela Intro
-        GenteDB.init().then(() => {
-            carregarArvoreDoBanco();
-            atualizarDiagnosticoMaturidade();
-            atualizarPainelEstrategico();
-            carregarFraseDoDia();
-        });
-    };
-    
-    // Função para sair da Intro e entrar no App
-    function entrarNoSistema() {
-        const intro = document.getElementById('tela-intro');
-        const Link = document.getElementById('tela-Link');
-        const nav = document.getElementById('main-nav');
-        
-        intro.style.opacity = '0';
-        setTimeout(() => {
-            intro.classList.remove('active-tela');
-            intro.style.display = 'none'; // Garante que saiu do fluxo
-            
-            Link.classList.add('active-tela');
-            nav.style.display = 'flex'; // Mostra a navegação
-        }, 300);
+<script>
+// =====================================================
+// ESTADO GLOBAL DA APLICAÇÃO
+// =====================================================
+const AppState = {
+    user: null,          // { nome, email, empresa, cargo }
+    currentPath: null,   // null | 'estrategica' | 'projetos'
+    currentScreen: 'capa'
+};
+
+// =====================================================
+// INICIALIZAÇÃO
+// =====================================================
+window.onload = () => {
+    // Carrega usuário salvo
+    const saved = localStorage.getItem('gente_user');
+    if (saved) {
+        try {
+            AppState.user = JSON.parse(saved);
+        } catch(e) {}
     }
-    
-    // ==========================================
-    // 1. MOTOR DE BANCO DE DADOS LOCAL (IndexedDB)
-    // ==========================================
-    const GenteDB = {
+
+    // Inicializa banco
+    GenteDB.init().then(() => {
+        carregarArvoreDoBanco();
+        atualizarDiagnosticoMaturidade();
+        atualizarPainelEstrategico();
+        carregarFraseDoDia();
+    });
+
+    // Decide tela inicial
+    if (AppState.user && AppState.user.nome) {
+        mostrarTela('hub');
+        atualizarSaudacao();
+    } else {
+        mostrarTela('capa');
+    }
+};
+
+// =====================================================
+// NAVEGAÇÃO DE TELAS E CAMINHOS
+// =====================================================
+function mostrarTela(id) {
+    document.querySelectorAll('.tela-container').forEach(t => {
+        t.classList.remove('active-tela');
+        t.style.display = 'none';
+    });
+
+    const mapa = {
+        'capa': 'tela-capa',
+        'cadastro': 'tela-cadastro',
+        'hub': 'tela-hub',
+        'central': 'tela-central',
+        'maturidade': 'tela-maturidade',
+        'estrategia': 'tela-estrategia',
+        'pipeline': 'tela-pipeline',
+        'auditoria': 'tela-auditoria',
+        'exportacoes': 'tela-exportacoes'
+    };
+
+    const el = document.getElementById(mapa[id]);
+    if (el) {
+        el.style.display = 'block';
+        el.classList.add('active-tela');
+        AppState.currentScreen = id;
+    }
+
+    // Controla navegação inferior
+    const nav = document.getElementById('main-nav');
+    if (['capa', 'cadastro', 'hub'].includes(id)) {
+        nav.style.display = 'none';
+    } else {
+        nav.style.display = 'flex';
+        renderizarNav();
+    }
+
+    // Ações específicas ao entrar em certas telas
+    if (id === 'estrategia') atualizarPainelEstrategico();
+    if (id === 'pipeline') renderizarAbaProjetos();
+    if (id === 'auditoria') renderizarAuditoria();
+    if (id === 'exportacoes') renderizarExportacoes();
+    if (id === 'maturidade') atualizarDiagnosticoMaturidade();
+
+    fecharScannerHub();
+    window.scrollTo(0, 0);
+}
+
+function irParaCadastro() {
+    mostrarTela('cadastro');
+}
+
+function voltarParaCapa() {
+    mostrarTela('capa');
+}
+
+function atualizarSaudacao() {
+    const el = document.getElementById('hub-saudacao');
+    if (el && AppState.user) {
+        const primeiroNome = AppState.user.nome.split(' ')[0];
+        el.textContent = `Olá, ${primeiroNome}`;
+    }
+}
+
+function finalizarCadastro(e) {
+    e.preventDefault();
+    const nome = document.getElementById('cad-nome').value.trim();
+    const email = document.getElementById('cad-email').value.trim();
+    const empresa = document.getElementById('cad-empresa').value.trim();
+    const cargo = document.getElementById('cad-cargo').value.trim();
+
+    if (!nome || !email) {
+        alert('Preencha nome e e-mail.');
+        return;
+    }
+
+    AppState.user = { nome, email, empresa, cargo, cadastradoEm: new Date().toISOString() };
+    localStorage.setItem('gente_user', JSON.stringify(AppState.user));
+
+    // TODO: Enviar para planilha (backend temporário)
+    // Exemplo futuro: fetch('URL_DO_GOOGLE_APPS_SCRIPT', { method:'POST', body: JSON.stringify(AppState.user) })
+
+    atualizarSaudacao();
+    mostrarTela('hub');
+}
+
+function entrarNoCaminho(path) {
+    AppState.currentPath = path;
+    if (path === 'estrategica') {
+        mostrarTela('central');
+    } else if (path === 'projetos') {
+        mostrarTela('pipeline');
+    }
+}
+
+function voltarAoHub() {
+    AppState.currentPath = null;
+    mostrarTela('hub');
+}
+
+function renderizarNav() {
+    const nav = document.getElementById('main-nav');
+    let html = '';
+
+    if (AppState.currentPath === 'estrategica') {
+        html = `
+            <button class="tab-item ${AppState.currentScreen==='central'?'active':''}" onclick="mostrarTela('central')">
+                <span class="tab-icon">🔄</span><span class="tab-label">Central</span>
+            </button>
+            <button class="tab-item ${AppState.currentScreen==='maturidade'?'active':''}" onclick="mostrarTela('maturidade')">
+                <span class="tab-icon">📈</span><span class="tab-label">Maturidade</span>
+            </button>
+            <button class="tab-item ${AppState.currentScreen==='estrategia'?'active':''}" onclick="mostrarTela('estrategia')">
+                <span class="tab-icon">🧬</span><span class="tab-label">Estratégia</span>
+            </button>
+            <button class="tab-item btn-voltar-hub" onclick="voltarAoHub()">
+                <span class="tab-icon">🏠</span><span class="tab-label">Hub</span>
+            </button>
+        `;
+    } else if (AppState.currentPath === 'projetos') {
+        html = `
+            <button class="tab-item ${AppState.currentScreen==='pipeline'?'active':''}" onclick="mostrarTela('pipeline')">
+                <span class="tab-icon">🚀</span><span class="tab-label">Pipeline</span>
+            </button>
+            <button class="tab-item ${AppState.currentScreen==='auditoria'?'active':''}" onclick="mostrarTela('auditoria')">
+                <span class="tab-icon">🔍</span><span class="tab-label">Auditoria</span>
+            </button>
+            <button class="tab-item ${AppState.currentScreen==='exportacoes'?'active':''}" onclick="mostrarTela('exportacoes')">
+                <span class="tab-icon">📤</span><span class="tab-label">Exportações</span>
+            </button>
+            <button class="tab-item btn-voltar-hub" onclick="voltarAoHub()">
+                <span class="tab-icon">🏠</span><span class="tab-label">Hub</span>
+            </button>
+        `;
+    }
+
+    nav.innerHTML = html;
+}
+
+// =====================================================
+// 1. MOTOR DE BANCO DE DADOS LOCAL (IndexedDB)
+// =====================================================
+const GenteDB = {
     dbName: "EcossistemaGente",
-    version: 5, 
+    version: 5,
     db: null,
 
     init() {
         return new Promise((resolve, reject) => {
             const request = indexedDB.open(this.dbName, this.version);
-            
+
             request.onupgradeneeded = (e) => {
                 const db = e.target.result;
-                // Lista oficial das 6 ferramentas + histórico legado
-                const stores = ['forense', 'peixe', 'criter', 'anp', 'plan', 'plays', 'HistoricoLeituras','projetos_pipeline'];
-                
+                const stores = ['forense', 'peixe', 'criter', 'anp', 'plan', 'plays', 'HistoricoLeituras', 'projetos_pipeline'];
                 stores.forEach(s => {
                     if (!db.objectStoreNames.contains(s)) {
                         db.createObjectStore(s, { keyPath: 'id', autoIncrement: true });
-                        console.log(`Gaveta criada: ${s}`);
                     }
                 });
             };
 
             request.onsuccess = (e) => {
                 this.db = e.target.result;
-                console.log("Cofre GENTE V3: Conectado com todas as gavetas.");
                 resolve();
             };
-
             request.onerror = (e) => reject("Erro ao abrir banco: " + e.target.error);
         });
     },
 
-    // --- FUNÇÕES DE GESTÃO DE DADOS ---
-
     async salvarEmTabela(tabela, dados) {
         if (!this.db) await this.init();
-        // Fallback para evitar erro se a tabela for enviada errada
         const tabelaDestino = this.db.objectStoreNames.contains(tabela) ? tabela : "HistoricoLeituras";
-        
         return new Promise((resolve, reject) => {
             const transaction = this.db.transaction([tabelaDestino], "readwrite");
             const store = transaction.objectStore(tabelaDestino);
@@ -532,18 +1164,12 @@
     },
 
     async obterTodosDados() {
-        // Agora inclui todas as 7 stores na varredura
         if (!this.db) await this.init();
         const stores = ['forense', 'peixe', 'criter', 'anp', 'plan', 'plays', 'HistoricoLeituras', 'projetos_pipeline'];
         const backupTotal = {};
-        
         for (const store of stores) {
             backupTotal[store] = await new Promise((resolve) => {
-                // Verificação de segurança caso a store ainda não exista no browser do usuário
-                if (!this.db.objectStoreNames.contains(store)) {
-                    resolve([]);
-                    return;
-                }
+                if (!this.db.objectStoreNames.contains(store)) { resolve([]); return; }
                 const transaction = this.db.transaction([store], 'readonly');
                 const request = transaction.objectStore(store).getAll();
                 request.onsuccess = () => resolve(request.result || []);
@@ -558,25 +1184,18 @@
             if (this.db.objectStoreNames.contains(store)) {
                 const transaction = this.db.transaction([store], 'readwrite');
                 const objectStore = transaction.objectStore(store);
-                objectStore.clear(); 
+                objectStore.clear();
                 dadosCofre[store].forEach(item => objectStore.add(item));
             }
         }
     },
 
-    // --- PROTOCOLO DE BACKUP/RESTAURAÇÃO (COFRE) ---
-
     async exportarCofre() {
         try {
             const conteudo = await this.obterTodosDados();
-            const payload = {
-                header: "GENTE_VAULT_V1",
-                data: new Date().toLocaleString(),
-                payload: conteudo
-            };
+            const payload = { header: "GENTE_VAULT_V1", data: new Date().toLocaleString(), payload: conteudo };
             const comprimido = LZString.compressToBase64(JSON.stringify(payload));
             const assinatura = "GENTE_VAULT_V1!" + comprimido;
-
             const blob = new Blob([assinatura], { type: 'text/plain' });
             const url = window.URL.createObjectURL(blob);
             const a = document.createElement('a');
@@ -611,16 +1230,13 @@
     }
 };
 
-
-// ==========================================
-// FUNÇÃO ATUALIZADA: DIAGNÓSTICO EXECUTIVO (COMPLETA)
-// ==========================================
+// =====================================================
+// DIAGNÓSTICO DE MATURIDADE
+// =====================================================
 async function atualizarDiagnosticoMaturidade() {
-    console.log("Iniciando diagnóstico de maturidade...");
     if (!GenteDB.db) await GenteDB.init();
-
     const dados = await GenteDB.obterTodosDados();
-    
+
     const status = {
         forense: (dados.forense && dados.forense.length > 0) ? 100 : 0,
         peixe:   (dados.peixe && dados.peixe.length > 0) ? 100 : 0,
@@ -639,17 +1255,14 @@ async function atualizarDiagnosticoMaturidade() {
 
     const centro = 100;
     const raioMax = 65;
-    
-    // Nomes quebrados para o gráfico
     const labels = [
-         { id: "forense", nome: "Transparência Decisória" },
-         { id: "peixe",   nome: "Pensamento Sistêmico" },
-         { id: "criter",  nome: "Julgamento Multicritério" },
-         { id: "anp",     nome: "Análise Interdependências" },
-         { id: "plan",    nome: "Desdobramento Tático" },
-         { id: "plays",   nome: "Negociação Stakeholders" }
+        { id: "forense", nome: "Transparência Decisória" },
+        { id: "peixe",   nome: "Pensamento Sistêmico" },
+        { id: "criter",  nome: "Julgamento Multicritério" },
+        { id: "anp",     nome: "Análise Interdependências" },
+        { id: "plan",    nome: "Desdobramento Tático" },
+        { id: "plays",   nome: "Negociação Stakeholders" }
     ];
-   
     const passo = (Math.PI * 2) / labels.length;
 
     let teiaHtml = "";
@@ -671,348 +1284,266 @@ async function atualizarDiagnosticoMaturidade() {
     }).join(" ");
 
     const container = document.getElementById("radar-container");
+    if (!container) return;
+
     container.innerHTML = `
         <svg viewBox="0 0 200 200" class="w-full max-w-[350px] drop-shadow-lg" style="overflow: visible;">
             ${teiaHtml}
-            
             ${labels.map((_, i) => {
                 const x = centro + raioMax * Math.cos(i * passo - Math.PI / 2);
                 const y = centro + raioMax * Math.sin(i * passo - Math.PI / 2);
                 return `<line x1="${centro}" y1="${centro}" x2="${x}" y2="${y}" stroke="#e2e8f0" stroke-width="1" />`;
             }).join("")}
-
             <polygon points="${areaUsuario}" fill="rgba(29, 53, 87, 0.2)" stroke="#1D3557" stroke-width="2" stroke-linejoin="round" />
-
             ${labels.map((l, i) => {
                 const r = (status[l.id] / 100) * raioMax;
                 const x = centro + r * Math.cos(i * passo - Math.PI / 2);
                 const y = centro + r * Math.sin(i * passo - Math.PI / 2);
                 return status[l.id] > 0 ? `<circle cx="${x}" cy="${y}" r="3" fill="#1D3557" />` : '';
             }).join("")}
-
             ${labels.map((l, i) => {
                 const x = centro + (raioMax + 25) * Math.cos(i * passo - Math.PI / 2);
                 const y = centro + (raioMax + 25) * Math.sin(i * passo - Math.PI / 2);
                 const palavras = l.nome.split(" ");
-                
                 const corTexto = status[l.id] > 0 ? '#1D3557' : '#94a3b8';
                 const pesoFonte = status[l.id] > 0 ? 'bold' : 'normal';
-
                 return `
-                    <text x="${x}" y="${y}" fill="${corTexto}" 
-                          font-size="6" font-weight="${pesoFonte}" text-anchor="middle" dominant-baseline="middle">
-                        ${palavras.map((palavra, index) => 
-                            `<tspan x="${x}" dy="${index === 0 ? (palavras.length > 1 ? -3 : 0) : 7}">${palavra}</tspan>`
-                        ).join("")}
+                    <text x="${x}" y="${y}" fill="${corTexto}" font-size="6" font-weight="${pesoFonte}" text-anchor="middle" dominant-baseline="middle">
+                        ${palavras.map((palavra, index) => `<tspan x="${x}" dy="${index === 0 ? (palavras.length > 1 ? -3 : 0) : 7}">${palavra}</tspan>`).join("")}
                     </text>`;
             }).join("")}
         </svg>
     `;
-    
-    container.classList.remove("radar-flash");
-    void container.offsetWidth; 
-    container.classList.add("radar-flash");
 }
 
-    // ==========================================
-    // 2. LÓGICA DE SINCRONIA E QR CODE
-    // ==========================================
-    let scannerHub = null;
+// =====================================================
+// LÓGICA DE SINCRONIA E QR CODE
+// =====================================================
+let scannerHub = null;
 
-    // Processa a string descompactada (seja da câmera ou do colar texto)
-  async function processarEntradaG3(textoBruto) {
-        if (!textoBruto.startsWith("G3!")) {
-            alert("Aviso: O código não pertence ao protocolo GENTE.");
-            return;
+async function processarEntradaG3(textoBruto) {
+    if (!textoBruto.startsWith("G3!")) {
+        alert("Aviso: O código não pertence ao protocolo GENTE.");
+        return;
+    }
+    try {
+        const descompactado = LZString.decompressFromBase64(textoBruto.substring(3));
+        const dados = JSON.parse(descompactado);
+        let registroFinal = dados.conteudo || dados;
+        if (typeof registroFinal === 'object' && !registroFinal.origem) {
+            registroFinal.origem = dados.origem;
+        }
+        if (!registroFinal.timestamp) {
+            registroFinal.timestamp = dados.timestamp || new Date().toISOString();
         }
 
-        try {
-            const descompactado = LZString.decompressFromBase64(textoBruto.substring(3));
-            const dados = JSON.parse(descompactado);
-            
-            // 1. Prepara o objeto final garantindo que a ORIGEM exista
-            // Se salvarmos apenas 'dados.conteudo', perdemos a etiqueta de origem.
-            // Aqui fundimos as duas coisas.
-            let registroFinal = dados.conteudo || dados;
-            
-            // Se o miolo não tiver a origem, injetamos a partir da casca
-            if (typeof registroFinal === 'object' && !registroFinal.origem) {
-                registroFinal.origem = dados.origem; 
-            }
-            // Garantimos também o timestamp
-            if (!registroFinal.timestamp) {
-                registroFinal.timestamp = dados.timestamp || new Date().toISOString();
-            }
+        const origemStr = (dados.origem || "HistoricoLeituras").toLowerCase();
+        let tabelaDestino = "HistoricoLeituras";
+        if (origemStr.includes("forense")) tabelaDestino = "forense";
+        else if (origemStr.includes("peixe")) tabelaDestino = "peixe";
+        else if (origemStr.includes("criter")) tabelaDestino = "criter";
+        else if (origemStr.includes("anp")) tabelaDestino = "anp";
+        else if (origemStr.includes("plan")) tabelaDestino = "plan";
+        else if (origemStr.includes("plays")) tabelaDestino = "plays";
 
-            // 2. Identifica a gaveta correta
-            const origemStr = (dados.origem || "HistoricoLeituras").toLowerCase();
-            let tabelaDestino = "HistoricoLeituras";
-            
-            if (origemStr.includes("forense")) tabelaDestino = "forense";
-            else if (origemStr.includes("peixe"))   tabelaDestino = "peixe";
-            else if (origemStr.includes("criter"))  tabelaDestino = "criter";
-            else if (origemStr.includes("anp"))     tabelaDestino = "anp";
-            else if (origemStr.includes("plan"))    tabelaDestino = "plan";
-            else if (origemStr.includes("plays"))   tabelaDestino = "plays";
+        await GenteDB.salvarEmTabela(tabelaDestino, registroFinal);
+        fecharScannerHub();
+        await carregarArvoreDoBanco();
+        await atualizarDiagnosticoMaturidade();
+        await atualizarPainelEstrategico();
 
-            // 3. Salva no banco o registro corrigido
-            await GenteDB.salvarEmTabela(tabelaDestino, registroFinal);
-            
-            fecharScannerHub();
-
-            // 4. ATUALIZAÇÃO VISUAL IMEDIATA
-            // Executamos isso ANTES do alert para o usuário ver acontecer
-            await carregarArvoreDoBanco(); 
-            await atualizarDiagnosticoMaturidade();
-            await atualizarPainelEstrategico();
-
-            // 5. Feedback com atraso (Permite que o navegador desenhe o gráfico antes de travar)
-            setTimeout(() => {
-                const titulo = registroFinal.tit || registroFinal.titulo || "Dados";
-                alert(`✅ Sincronia Concluída!\n\nArquivo: ${titulo}\nDestino: Pasta ${dados.origem}`);
-            }, 500); // Meio segundo de espera para garantir a renderização visual
-
-        } catch (e) {
-            console.error("Erro na sincronia:", e);
-            alert("Erro ao processar dados: " + e.message);
-        }
+        setTimeout(() => {
+            const titulo = registroFinal.tit || registroFinal.titulo || "Dados";
+            alert(`✅ Sincronia Concluída!\n\nArquivo: ${titulo}\nDestino: Pasta ${dados.origem}`);
+        }, 400);
+    } catch (e) {
+        console.error("Erro na sincronia:", e);
+        alert("Erro ao processar dados: " + e.message);
     }
-    // Aciona a Câmera
-    function iniciarLeitorHub() {
-        const readerElement = document.getElementById("gente-reader");
-        readerElement.style.display = "block";
-        document.getElementById("gente-qrcode-output").style.display = "none";
+}
 
-        scannerHub = new Html5Qrcode("gente-reader");
-        scannerHub.start({ facingMode: "environment" }, { fps: 10, qrbox: 250 }, (text) => {
-            processarEntradaG3(text);
-        }).catch(err => {
-            alert("Erro ao acessar câmera. Caso esteja no mesmo celular, use a opção 'Colar Código'. Erro: " + err);
-            readerElement.style.display = "none";
-        });
-    }
+function iniciarLeitorHub() {
+    const readerElement = document.getElementById("gente-reader");
+    readerElement.style.display = "block";
+    document.getElementById("gente-qrcode-output").style.display = "none";
+    scannerHub = new Html5Qrcode("gente-reader");
+    scannerHub.start({ facingMode: "environment" }, { fps: 10, qrbox: 250 }, (text) => {
+        processarEntradaG3(text);
+    }).catch(err => {
+        alert("Erro ao acessar câmera. Use a opção 'Colar Código'. Erro: " + err);
+        readerElement.style.display = "none";
+    });
+}
 
-    function fecharScannerHub() {
-        if (scannerHub && scannerHub.isScanning) {
-            scannerHub.stop().then(() => { document.getElementById("gente-reader").style.display = "none"; });
-        } else {
+function fecharScannerHub() {
+    if (scannerHub && scannerHub.isScanning) {
+        scannerHub.stop().then(() => {
             document.getElementById("gente-reader").style.display = "none";
-        }
+        }).catch(() => {});
+    } else {
+        const el = document.getElementById("gente-reader");
+        if (el) el.style.display = "none";
     }
+}
 
-    // Leitura via Área de Transferência (Mesmo Aparelho)
-    function colarCodigoHub() {
-        fecharScannerHub();
-        document.getElementById("gente-qrcode-output").style.display = "none";
-        const codigo = prompt("Cole aqui o código G3! copiado da ferramenta:");
-        if (codigo && codigo.trim() !== "") {
-            processarEntradaG3(codigo.trim());
-        }
+function colarCodigoHub() {
+    fecharScannerHub();
+    document.getElementById("gente-qrcode-output").style.display = "none";
+    const codigo = prompt("Cole aqui o código G3! copiado da ferramenta:");
+    if (codigo && codigo.trim() !== "") {
+        processarEntradaG3(codigo.trim());
     }
+}
 
-    // Gera o QR Code e o texto a partir do Hub para enviar a outra ferramenta
-                async function exportarRegistroHub(tabela, idRegistro) {
-        // 1. Busca todos os dados atualizados
-        const todosDados = await GenteDB.obterTodosDados();
-        
-        // 2. Tenta localizar em qual gaveta o ID está
-        let reg = null;
-        if (todosDados[tabela.toLowerCase()]) {
-            reg = todosDados[tabela.toLowerCase()].find(r => r.id === idRegistro);
-        }
-        
-        // 3. Fallback: Se não achou na gaveta específica, busca no histórico geral
-        if (!reg) {
-            reg = todosDados.HistoricoLeituras.find(r => r.id === idRegistro);
-        }
-        
-        if(!reg) return alert("Erro: Registro não localizado no Cofre.");
-
-        fecharScannerHub();
-
-        try {
-            // Remonta o payload original
-            const payload = { 
-                origem: reg.origem || tabela.toUpperCase(), 
-                timestamp: reg.timestamp || reg.dataSincronia, 
-                conteudo: reg.conteudo || reg 
-            };
-            const comprimido = LZString.compressToBase64(JSON.stringify(payload));
-            const textoFinal = "G3!" + comprimido;
-
-            const container = document.getElementById("gente-qrcode-output");
-            const canvasContainer = document.getElementById("qr-canvas-container");
-            
-            canvasContainer.innerHTML = "";
-            document.getElementById("qr-export-title").innerText = `Exportando: ${payload.origem}`;
-            document.getElementById("qr-text-container").innerText = textoFinal;
-            
-            document.getElementById("btn-copiar-qr").onclick = () => {
-                navigator.clipboard.writeText(textoFinal).then(() => alert("Código G3! copiado."));
-            };
-
-            new QRCode(canvasContainer, { text: textoFinal, width: 250, height: 250, correctLevel : QRCode.CorrectLevel.L });
-
-            container.style.display = "flex";
-            window.scrollTo(0, 0);
-        } catch (e) {
-            alert("Erro na exportação: " + e.message);
-        }
+async function exportarRegistroHub(tabela, idRegistro) {
+    const todosDados = await GenteDB.obterTodosDados();
+    let reg = null;
+    if (todosDados[tabela.toLowerCase()]) {
+        reg = todosDados[tabela.toLowerCase()].find(r => r.id === idRegistro);
     }
+    if (!reg) {
+        reg = todosDados.HistoricoLeituras.find(r => r.id === idRegistro);
+    }
+    if (!reg) return alert("Erro: Registro não localizado no Cofre.");
 
+    fecharScannerHub();
+    try {
+        const payload = {
+            origem: reg.origem || tabela.toUpperCase(),
+            timestamp: reg.timestamp || reg.dataSincronia,
+            conteudo: reg.conteudo || reg
+        };
+        const comprimido = LZString.compressToBase64(JSON.stringify(payload));
+        const textoFinal = "G3!" + comprimido;
 
-    
-    // ==========================================
-    // 3. EXPLORADOR DE REDE (Ligado ao IndexedDB)
-    // ==========================================
-    const ecossistemaMapeamento = [
-        { modulo: "1. Planejamento Estratégico Ágil", id: "m1", ferramentas: ["FORENSE", "PEIXE-VOADOR", "CRITER", "ANP", "PLAN", "PLAYS"] },
-        { modulo: "2. Táticas de Controle", id: "m2", ferramentas: ["MOM", "PN"] },
-        { modulo: "3. Gestão de Tarefas", id: "m3", ferramentas: ["GT-Pessoas", "GT-Processos"] },
-        { modulo: "4. Gestão de Desempenho", id: "m4", ferramentas: ["RG"] },
-        { modulo: "5. Gestão Estratégica", id: "m5", ferramentas: ["COCKPIT"] }
+        const container = document.getElementById("gente-qrcode-output");
+        const canvasContainer = document.getElementById("qr-canvas-container");
+        canvasContainer.innerHTML = "";
+        document.getElementById("qr-export-title").innerText = `Exportando: ${payload.origem}`;
+        document.getElementById("qr-text-container").innerText = textoFinal;
+        document.getElementById("btn-copiar-qr").onclick = () => {
+            navigator.clipboard.writeText(textoFinal).then(() => alert("Código G3! copiado."));
+        };
+        new QRCode(canvasContainer, { text: textoFinal, width: 250, height: 250, correctLevel: QRCode.CorrectLevel.L });
+        container.style.display = "flex";
+        window.scrollTo(0, 0);
+    } catch (e) {
+        alert("Erro na exportação: " + e.message);
+    }
+}
+
+// =====================================================
+// EXPLORADOR DE REDE
+// =====================================================
+const ecossistemaMapeamento = [
+    { modulo: "1. Planejamento Estratégico Ágil", id: "m1", ferramentas: ["FORENSE", "PEIXE-VOADOR", "CRITER", "ANP", "PLAN", "PLAYS"] },
+    { modulo: "2. Táticas de Controle", id: "m2", ferramentas: ["MOM", "PN"] },
+    { modulo: "3. Gestão de Tarefas", id: "m3", ferramentas: ["GT-Pessoas", "GT-Processos"] },
+    { modulo: "4. Gestão de Desempenho", id: "m4", ferramentas: ["RG"] },
+    { modulo: "5. Gestão Estratégica", id: "m5", ferramentas: ["COCKPIT"] }
+];
+
+async function carregarArvoreDoBanco() {
+    const dadosCompletos = await GenteDB.obterTodosDados();
+    const container = document.getElementById('explorer-content');
+    if (!container) return;
+    container.innerHTML = "";
+
+    const historicoConsolidado = [
+        ...(dadosCompletos.forense || []),
+        ...(dadosCompletos.peixe || []),
+        ...(dadosCompletos.criter || []),
+        ...(dadosCompletos.anp || []),
+        ...(dadosCompletos.plan || []),
+        ...(dadosCompletos.plays || []),
+        ...(dadosCompletos.HistoricoLeituras || [])
     ];
 
-       async function carregarArvoreDoBanco() {
-        const dadosCompletos = await GenteDB.obterTodosDados();
-        const container = document.getElementById('explorer-content');
-        container.innerHTML = "";
+    const redePopulada = ecossistemaMapeamento.map(m => ({
+        ...m,
+        itens: m.ferramentas.map(f => ({
+            nome: f,
+            registros: historicoConsolidado.filter(reg => {
+                const origemReg = (reg.origem || "Desconhecido").toUpperCase();
+                const filtroFerramenta = f.toUpperCase();
+                return origemReg.includes(filtroFerramenta) || filtroFerramenta.includes(origemReg);
+            })
+        }))
+    }));
 
-        // Consolida tudo
-        const historicoConsolidado = [
-            ...(dadosCompletos.forense || []),
-            ...(dadosCompletos.peixe || []),
-            ...(dadosCompletos.criter || []),
-            ...(dadosCompletos.anp || []),
-            ...(dadosCompletos.plan || []),
-            ...(dadosCompletos.plays || []),
-            ...(dadosCompletos.HistoricoLeituras || [])
-        ];
+    let totalRegistros = historicoConsolidado.length;
+    const statsElement = document.getElementById("stats-topo");
+    if (statsElement) statsElement.innerText = `${totalRegistros} registros no Cofre`;
 
-       // Mapeamento Robusto (Case Insensitive e Seguro contra Null)
-        const redePopulada = ecossistemaMapeamento.map(m => ({
-            ...m,
-            itens: m.ferramentas.map(f => ({
-                nome: f,
-                registros: historicoConsolidado.filter(reg => {
-                    // Proteção contra registros antigos sem origem
-                    const origemReg = (reg.origem || "Desconhecido").toUpperCase();
-                    const filtroFerramenta = f.toUpperCase();
-                    
-                    // Verifica se um contém o outro (ex: 'PEIXE' encontra 'PEIXE-VOADOR')
-                    return origemReg.includes(filtroFerramenta) || filtroFerramenta.includes(origemReg);
-                })
-            }))
-        }));
+    redePopulada.forEach(m => {
+        let toolsHtml = m.itens.map(ferramenta => {
+            let filesHtml = ferramenta.registros.map(reg => {
+                const dataFormatada = reg.dataSincronia
+                    ? new Date(reg.dataSincronia).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+                    : "Data n/d";
+                let tabelaOrigem = ferramenta.nome.toLowerCase();
+                if (tabelaOrigem === 'peixe-voador') tabelaOrigem = 'peixe';
 
-        let totalRegistros = historicoConsolidado.length;
-        const statsElement = document.getElementById("stats-topo");
-        if(statsElement) statsElement.innerText = `${totalRegistros} registros auditados no Cofre`;
-
-        // Renderização (igual ao anterior)
-        redePopulada.forEach(m => {
-            let toolsHtml = m.itens.map(ferramenta => {
-                let filesHtml = ferramenta.registros.map(reg => {
-                    const dataFormatada = reg.dataSincronia 
-                        ? new Date(reg.dataSincronia).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute:'2-digit' })
-                        : "Data n/d";
-                    
-                    // Ajuste para garantir que o ID da tabela seja passado corretamente na exportação
-                    // Se a origem for Forense, a tabela é 'forense'
-                    let tabelaOrigem = ferramenta.nome.toLowerCase(); 
-                    if(tabelaOrigem === 'peixe-voador') tabelaOrigem = 'peixe'; // Ajuste manual para nomes compostos
-
-                    return `
-                    <div class="file-row" onclick="event.stopPropagation(); exportarRegistroHub('${tabelaOrigem}', ${reg.id})">
-                        <div style="display:flex; flex-direction:column;">
-                            <span style="font-weight:bold; color:#333;">${reg.tit || reg.titulo || "Registro sem título"}</span>
-                            <span style="font-size:0.65rem; color:#aaa;">ID:${reg.id} • ${dataFormatada}</span>
-                        </div>
-                        <span style="background: var(--azul); color:white; padding: 4px 8px; border-radius:4px; font-size:0.6rem; text-transform:uppercase;">Abrir</span>
-                    </div>`;
-                }).join('');
-
-                const corHeader = ferramenta.registros.length > 0 ? "var(--azul)" : "#999";
-                const icone = ferramenta.registros.length > 0 ? "📂" : "📁";
-                
                 return `
-                    <div class="tool-wrapper">
-                        <div class="tool-header" onclick="event.stopPropagation(); toggleElement('files-${m.id}-${ferramenta.nome}', this)">
-                            <span class="arrow">▶</span>
-                            <span style="margin-right:8px;">${icone}</span>
-                            <span style="font-size:0.8rem; color:${corHeader}; font-weight:bold;">
-                                ${ferramenta.nome} 
-                                <span style="font-size:0.7em; opacity:0.7;">(${ferramenta.registros.length})</span>
-                            </span>
-                        </div>
-                        <div id="files-${m.id}-${ferramenta.nome}" class="files-container">
-                            ${filesHtml || '<div style="padding:10px 15px; color:#ccc; font-size:0.7rem; font-style:italic;">Nenhum registro sincronizado.</div>'}
-                        </div>
-                    </div>`;
+                <div class="file-row" onclick="event.stopPropagation(); exportarRegistroHub('${tabelaOrigem}', ${reg.id})">
+                    <div style="display:flex; flex-direction:column;">
+                        <span style="font-weight:bold; color:#333;">${reg.tit || reg.titulo || "Registro sem título"}</span>
+                        <span style="font-size:0.65rem; color:#aaa;">ID:${reg.id} • ${dataFormatada}</span>
+                    </div>
+                    <span style="background: var(--azul); color:white; padding: 4px 8px; border-radius:4px; font-size:0.6rem; text-transform:uppercase;">Abrir</span>
+                </div>`;
             }).join('');
 
-            container.innerHTML += `
-                <div class="module-wrapper">
-                    <div class="module-header" onclick="toggleElement('tools-${m.id}', this)">
+            const corHeader = ferramenta.registros.length > 0 ? "var(--azul)" : "#999";
+            const icone = ferramenta.registros.length > 0 ? "📂" : "📁";
+
+            return `
+                <div class="tool-wrapper">
+                    <div class="tool-header" onclick="event.stopPropagation(); toggleElement('files-${m.id}-${ferramenta.nome}', this)">
                         <span class="arrow">▶</span>
-                        <span class="network-node-icon">💻</span>
-                        <span class="module-name" style="font-size:0.85rem;">${m.modulo}</span>
+                        <span style="margin-right:8px;">${icone}</span>
+                        <span style="font-size:0.8rem; color:${corHeader}; font-weight:bold;">
+                            ${ferramenta.nome}
+                            <span style="font-size:0.7em; opacity:0.7;">(${ferramenta.registros.length})</span>
+                        </span>
                     </div>
-                    <div id="tools-${m.id}" class="tools-container">
-                        ${toolsHtml}
+                    <div id="files-${m.id}-${ferramenta.nome}" class="files-container">
+                        ${filesHtml || '<div style="padding:10px 15px; color:#ccc; font-size:0.7rem; font-style:italic;">Nenhum registro sincronizado.</div>'}
                     </div>
                 </div>`;
-        });
-    }
+        }).join('');
 
-    // ==========================================
-    // 4. FUNÇÕES DE INTERFACE GERAIS
-    // ==========================================
-    function toggleElement(id, el) {
-        const target = document.getElementById(id);
+        container.innerHTML += `
+            <div class="module-wrapper">
+                <div class="module-header" onclick="toggleElement('tools-${m.id}', this)">
+                    <span class="arrow">▶</span>
+                    <span style="margin-right:6px;">💻</span>
+                    <span style="font-size:0.85rem;">${m.modulo}</span>
+                </div>
+                <div id="tools-${m.id}" class="tools-container">
+                    ${toolsHtml}
+                </div>
+            </div>`;
+    });
+}
+
+function toggleElement(id, el) {
+    const target = document.getElementById(id);
+    if (target) {
         target.classList.toggle('open');
         el.classList.toggle('open');
     }
-
-   function mudarTela(telaId, btn) {
-    // Esconde todas as telas usando a classe correta do seu arquivo
-    document.querySelectorAll('.tela-container').forEach(t => {
-        t.classList.remove('active-tela');
-        // Adicionei isso para garantir que a intro suma totalmente
-        if(t.id === 'tela-intro') t.style.display = 'none'; 
-    });
-    document.querySelectorAll('.tab-item').forEach(t => t.classList.remove('active'));
-    
-    // Ativa a tela escolhida
-    const target = document.getElementById(telaId);
-    if(target) target.classList.add('active-tela');
-    if(btn) btn.classList.add('active');
-
-    // SE for a tela de estratégia, CHAMA a função das barras
-    if (telaId === 'tela-estrategia') {
-        atualizarPainelEstrategico();
-    }
-    
-    fecharScannerHub();
 }
 
-   
-    // ==========================================
-// FUNÇÃO NOVA: PAINEL ESTRATÉGICO (KPIs DE NEGÓCIO)
-// ==========================================
+// =====================================================
+// PAINEL ESTRATÉGICO
+// =====================================================
 async function atualizarPainelEstrategico() {
-    console.log("Atualizando painel estratégico...");
-    
     const kpiContainer = document.getElementById("kpi-container");
     const parecerElement = document.getElementById("parecer-estrategico");
-    
-    if (!kpiContainer || !parecerElement) {
-        console.error("Elementos da tela de estratégia não encontrados!");
-        return;
-    }
-    
+    if (!kpiContainer || !parecerElement) return;
+
     const dados = await GenteDB.obterTodosDados();
-    console.log("Dados carregados:", dados);
 
     const indicadores = [
         { id: "forense", kpi: "Segurança Jurídica", valor: dados.forense?.length > 0 ? 85 : 15, cor: "bg-emerald-500" },
@@ -1025,20 +1556,18 @@ async function atualizarPainelEstrategico() {
 
     kpiContainer.innerHTML = indicadores.map(ind => `
         <div class="card-gente" style="padding: 10px 15px; margin-bottom: 8px;">
-    <div class="flex justify-between mb-2">
-        <span class="text-[10px] font-bold text-gray-700 uppercase">${ind.kpi}</span>
-        <span class="text-xs font-black text-blue-900">${ind.valor}%</span>
-    </div>
-    <div class="w-full h-2 bg-gray-200 rounded-full overflow-hidden">
-        <div class="h-full ${ind.cor} transition-all duration-1000" style="width: ${ind.valor}%"></div>
-    </div>
-</div>
+            <div class="flex justify-between mb-2">
+                <span class="text-[10px] font-bold text-gray-700 uppercase">${ind.kpi}</span>
+                <span class="text-xs font-black text-blue-900">${ind.valor}%</span>
+            </div>
+            <div class="w-full h-2 bg-gray-200 rounded-full overflow-hidden">
+                <div class="h-full ${ind.cor} transition-all duration-1000" style="width: ${ind.valor}%"></div>
+            </div>
+        </div>
     `).join("");
 
-    // Parecer Inteligente
     const totalAtivos = indicadores.filter(i => i.valor > 50).length;
     let parecer = "";
-    
     if (totalAtivos === 0) {
         parecer = "A organização opera em <strong>regime de risco elevado</strong>. Recomenda-se iniciar pela <strong>Gestão de Evidências (Forense)</strong> para estancar sangrias decisórias.";
     } else if (totalAtivos < 3) {
@@ -1048,23 +1577,20 @@ async function atualizarPainelEstrategico() {
     } else {
         parecer = "<strong>Estado de Excelência (G3).</strong> O ecossistema opera em sinergia total. Os indicadores sugerem alta resiliência a crises e prontidão para expansão de mercado.";
     }
-    
     parecerElement.innerHTML = parecer;
-    console.log("Painel estratégico atualizado com sucesso!");
 }
 
-// --- FUNÇÃO AUXILIAR OBRIGATÓRIA PARA A CARTEIRINHA ---
+// =====================================================
+// FRASE DO DIA
+// =====================================================
 function wrapText(ctx, text, x, y, maxWidth, lineHeight) {
     const words = text.split(' ');
     let line = '';
     let currentY = y;
-
-    for(let n = 0; n < words.length; n++) {
+    for (let n = 0; n < words.length; n++) {
         const testLine = line + words[n] + ' ';
         const metrics = ctx.measureText(testLine);
-        const testWidth = metrics.width;
-        
-        if (testWidth > maxWidth && n > 0) {
+        if (metrics.width > maxWidth && n > 0) {
             ctx.fillText(line, x, currentY);
             line = words[n] + ' ';
             currentY += lineHeight;
@@ -1073,90 +1599,54 @@ function wrapText(ctx, text, x, y, maxWidth, lineHeight) {
         }
     }
     ctx.fillText(line, x, currentY);
-    return currentY; 
+    return currentY;
 }
-// --- VARIÁVEL GLOBAL PARA GUARDAR A FRASE ATUAL ---
+
 let fraseAtualObj = null;
 
-// Função assíncrona para buscar o JSON externo
 async function carregarFraseDoDia() {
     const card = document.getElementById('card-inspiracao');
-    
     try {
-        // 1. Busca o arquivo no mesmo diretório
         const response = await fetch('./frases_reais_confirmadas.json');
-        
         if (!response.ok) throw new Error("Erro ao carregar frases");
-        
         const data = await response.json();
-        
-        // O seu JSON tem a estrutura { "mensagens": [...] }
-        const listaFrases = data.mensagens; 
-        
-        if(!listaFrases || listaFrases.length === 0) return;
+        const listaFrases = data.mensagens;
+        if (!listaFrases || listaFrases.length === 0) return;
 
-        // 2. Lógica do Dia do Ano (Para a frase ser fixa por 24h)
         const hoje = new Date();
         const inicioAno = new Date(hoje.getFullYear(), 0, 0);
         const diff = hoje - inicioAno;
         const umDia = 1000 * 60 * 60 * 24;
         const diaDoAno = Math.floor(diff / umDia);
-
-        // 3. Seleciona a frase baseada no dia (Matemática circular)
         const indice = diaDoAno % listaFrases.length;
         fraseAtualObj = listaFrases[indice];
 
-        // 4. Exibe na tela
         document.getElementById('txt-frase-dia').innerText = `"${fraseAtualObj.frase}"`;
-        document.getElementById('txt-autor-dia').innerText = `- ${fraseAtualObj.autor}`;
-        
-        // Mostra o card (que começa oculto para não piscar vazio)
+        document.getElementById('txt-autor-dia').innerText = `– ${fraseAtualObj.autor}`;
         card.style.display = 'block';
-
     } catch (erro) {
         console.error("Falha ao buscar frase do dia:", erro);
-        // Opcional: Esconder o card se der erro
-        card.style.display = 'none';
+        if (card) card.style.display = 'none';
     }
 }
 
-function compartilharFraseImagem(event) { // <-- ADICIONE O PARÂMETRO EVENT
-    // Verifica se existe frase carregada
-    if (typeof fraseAtualObj === 'undefined' || !fraseAtualObj) return;
-
-    const btn = event.currentTarget; // Agora funciona
+function compartilharFraseImagem(event) {
+    if (!fraseAtualObj) return;
+    const btn = event.currentTarget;
     const txtOriginal = btn.innerText;
     btn.innerText = "⏳ Gerando...";
     btn.disabled = true;
 
-    // Configura o Canvas
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
     canvas.width = 1080;
     canvas.height = 1080;
     ctx.textAlign = "center";
 
-    // Carrega a imagem da logo (marca d'água e rodapé)
     const logoMarca = new Image();
-    const logoRodape = new Image(); // Pode ser a mesma imagem, mas vamos carregar uma vez
     logoMarca.src = 'Logo-GENTE-4.png';
-    logoRodape.src = 'Logo-GENTE-4.png';
 
-    // Contador para saber quando as duas imagens carregaram (simplificamos usando a mesma)
-    // Na prática, podemos usar a mesma imagem para ambos, então só precisamos de um onload.
-    let imagensCarregadas = 0;
-
-    function tentarExportar() {
-        imagensCarregadas++;
-        if (imagensCarregadas === 2) { // Se fossem duas imagens diferentes
-            desenharTudo();
-        }
-    }
-
-    // Para simplificar, usaremos a mesma imagem e desenharemos tudo no onload dela.
-    // Mas se quiser duas imagens diferentes, adapte.
     logoMarca.onload = function() {
-        // --- 1. FUNDO ---
         const grd = ctx.createLinearGradient(0, 0, 0, 1080);
         grd.addColorStop(0, "#2c3e50");
         grd.addColorStop(1, "#000000");
@@ -1165,63 +1655,40 @@ function compartilharFraseImagem(event) { // <-- ADICIONE O PARÂMETRO EVENT
         ctx.fillStyle = "#7A4B29";
         ctx.fillRect(0, 0, 1080, 20);
 
-        // --- 2. MARCA D'ÁGUA GIGANTE (imagem) ---
         ctx.globalAlpha = 0.03;
-        // Redimensiona para ter aproximadamente 400px de largura
         const larguraDesejada = 400;
         const proporcao = larguraDesejada / logoMarca.width;
         const alturaDesejada = logoMarca.height * proporcao;
-        const x = 540 - larguraDesejada / 2;
-        const y = 540 - alturaDesejada / 2;
-        ctx.drawImage(logoMarca, x, y, larguraDesejada, alturaDesejada);
+        ctx.drawImage(logoMarca, 540 - larguraDesejada / 2, 540 - alturaDesejada / 2, larguraDesejada, alturaDesejada);
         ctx.globalAlpha = 1.0;
 
-        // --- 3. CABEÇALHO ---
         ctx.fillStyle = "#ffffff";
         ctx.font = "80px sans-serif";
         ctx.fillText("⌚", 540, 150);
-        ctx.fillStyle = "";
         ctx.font = "bold 50px sans-serif";
         ctx.fillText("Assistente GENTE", 540, 220);
         ctx.fillStyle = "#7A4B29";
         ctx.font = "30px sans-serif";
         ctx.fillText("Inspiração do Dia", 540, 270);
 
-        // --- 4. FRASE ---
         ctx.fillStyle = "#ffffff";
         ctx.font = "italic 55px serif";
         const texto = `"${fraseAtualObj.frase}"`;
         let startY = 450;
         if (texto.length < 50) startY = 500;
-        if (typeof wrapText === "function") {
-            wrapText(ctx, texto, 540, startY, 900, 75);
-        } else {
-            ctx.fillText(texto, 540, 500);
-        }
+        wrapText(ctx, texto, 540, startY, 900, 75);
 
-        // --- 5. AUTOR ---
         ctx.fillStyle = "#7A4B29";
         ctx.font = "bold 40px sans-serif";
         ctx.fillText(`— ${fraseAtualObj.autor}`, 540, 850);
 
-        // --- 6. RODAPÉ (com logo e texto) ---
-        // Desenha a logo pequena no rodapé
-        const logoPequenaLargura = 40;
-        const logoPequenaAltura = (logoMarca.height * logoPequenaLargura) / logoMarca.width;
-        const xLogo = 540 - 200; // ajuste para posicionar à esquerda do texto
-        const yLogo = 950; // posição vertical da logo
-        ctx.drawImage(logoMarca, xLogo, yLogo, logoPequenaLargura, logoPequenaAltura);
-
-        // Texto ao lado
         ctx.fillStyle = "rgba(255,255,255,0.8)";
         ctx.font = "28px sans-serif";
         ctx.fillText("Ecossistema GENTE", 540, 980);
 
-        // --- 7. EXPORTAÇÃO ---
         canvas.toBlob(async function(blob) {
             const fileName = `frase-Assistente GENTE.jpg`;
             const file = new File([blob], fileName, { type: "image/jpeg" });
-
             if (navigator.share && navigator.canShare({ files: [file] })) {
                 try {
                     await navigator.share({
@@ -1229,41 +1696,27 @@ function compartilharFraseImagem(event) { // <-- ADICIONE O PARÂMETRO EVENT
                         title: `Frase do Dia - Assistente GENTE`,
                         text: `https://www.ecossistemagente.com.br/assistente.html`
                     });
-                } catch (err) {
-                    console.log("Compartilhamento cancelado.");
-                }
+                } catch (err) {}
             } else {
                 const a = document.createElement('a');
                 a.href = URL.createObjectURL(blob);
                 a.download = fileName;
                 a.click();
             }
-
             btn.innerText = txtOriginal;
             btn.disabled = false;
         }, 'image/jpeg', 0.9);
     };
-
-    // Se a imagem já estiver em cache, o onload pode disparar imediatamente.
-    // Caso contrário, aguardamos.
-    if (logoMarca.complete) {
-        logoMarca.onload(); // Simula o onload
-    }
+    if (logoMarca.complete) logoMarca.onload();
 }
-// ==========================================
-// 5. MOTOR DA ABA PROJETOS (PEIXE -> NEXO -> APORTE -> PLAYS)
-// ==========================================
+
+// =====================================================
+// MOTOR DE PROJETOS (PIPELINE)
+// =====================================================
 let projetoAtivoId = null;
 
-// Atualiza a aba Projetos sempre que ela for aberta ou na inicialização
-const _mudarTelaOrig = mudarTela;
-mudarTela = function(telaId, btn) {
-    _mudarTelaOrig(telaId, btn);
-    if (telaId === 'tela-projetos') renderizarAbaProjetos();
-};
-
 async function criarNovoProjetoPipeline(nomeInicial) {
-    const nome = nomeInicial || prompt("Nome do novo projeto na esteira GENTE:");
+    const nome = nomeInicial || prompt("Nome do novo projeto:");
     if (!nome || !nome.trim()) return null;
     if (!GenteDB.db) await GenteDB.init();
 
@@ -1309,25 +1762,27 @@ async function salvarProjetoPipeline(proj) {
 
 async function excluirProjetoPipeline() {
     if (!projetoAtivoId) return;
-    if (!confirm("Excluir este projeto e suas conexões da esteira?")) return;
+    if (!confirm("Excluir este projeto e suas conexões?")) return;
     await new Promise(resolve => {
         const tx = GenteDB.db.transaction(['projetos_pipeline'], 'readwrite');
         tx.objectStore('projetos_pipeline').delete(projetoAtivoId).onsuccess = () => resolve();
     });
     projetoAtivoId = null;
     await renderizarAbaProjetos();
+    renderizarAuditoria();
+    renderizarExportacoes();
 }
 
 function selecionarProjetoPipeline(id) {
     projetoAtivoId = Number(id) || null;
     renderizarAbaProjetos();
+    renderizarAuditoria();
+    renderizarExportacoes();
 }
 
-// Detector automático de esquema dos 4 artefatos
 function detectarArtefatoProjeto(raw) {
-    const obj = (raw && raw.data && raw.data.causes) ? raw.data : raw; // compatível com wrapper do Peixe
+    const obj = (raw && raw.data && raw.data.causes) ? raw.data : raw;
     if (!obj || typeof obj !== 'object') return null;
-
     if (obj.causes && typeof obj.effect === 'string') {
         return { tipo: 'peixe', nome: obj.effect || 'Diagnóstico Peixe-Voador', dados: obj };
     }
@@ -1346,7 +1801,7 @@ function detectarArtefatoProjeto(raw) {
 async function processarPayloadProjeto(rawObj) {
     const det = detectarArtefatoProjeto(rawObj);
     if (!det) {
-        alert("Formato não reconhecido. Certifique-se de exportar o JSON completo de: Peixe-Voador, Nexo, Aporte ou PLAYS.");
+        alert("Formato não reconhecido. Exporte o JSON completo de: Peixe-Voador, Nexo, Aporte ou PLAYS.");
         return;
     }
 
@@ -1363,11 +1818,12 @@ async function processarPayloadProjeto(rawObj) {
         recebidoEm: new Date().toISOString(),
         dados: det.dados
     };
-    // Atualiza nome caso ainda seja genérico
     if (!alvo.nome || alvo.nome === 'Novo Projeto') alvo.nome = det.nome;
 
     await salvarProjetoPipeline(alvo);
     await renderizarAbaProjetos();
+    renderizarAuditoria();
+    renderizarExportacoes();
 
     const labels = { peixe: '1. Peixe-Voador', nexo: '2. Nexo', aporte: '3. Aporte', plays: '4. PLAYS' };
     alert(`✅ Estágio [${labels[det.tipo]}] acoplado ao projeto "${alvo.nome}"!`);
@@ -1407,8 +1863,7 @@ async function importarG3ParaProjeto() {
     }
 }
 
-// ---------- ADAPTADORES DE TRADUÇÃO ENTRE OS 4 ARTEFATOS ----------
-
+// ---------- ADAPTADORES ----------
 function converterPeixeParaNexo(pv) {
     const catMap = { customers: 'C', actors: 'A', transformation: 'T', worldview: 'W', owners: 'O', environment: 'E' };
     const causas = [];
@@ -1427,7 +1882,6 @@ function converterPeixeParaNexo(pv) {
             }
         });
     });
-
     while (oportunidades.length < 2) oportunidades.push({ texto: '', evIds: [] });
 
     return {
@@ -1508,8 +1962,6 @@ function converterAporteParaPlays(ap, nx, pv) {
     const ts = Date.now();
     const prioMap = { escopo: 'escopo', tempo: 'prazo', custo: 'custo', equipe: 'prazo' };
     const constraint = prioMap[(ap.prio || [])[0]] || 'prazo';
-
-    // Estima o maior STRL atingido rapidamente a partir dos items
     const strlEst = [1, 2, 3, 4, 5, 6].reduce((acc, lv) => ap.items?.[`${lv}.1@P`]?.s === 'comprovado' ? lv : acc, 0);
     const dnaType = strlEst >= 5 ? 'engenharia' : 'inovacao';
 
@@ -1522,17 +1974,13 @@ function converterAporteParaPlays(ap, nx, pv) {
         }
     };
 
-    // 1. Sponsor e Proponente (do Aporte)
     const sponsorName = ap.model === 'publico' ? 'Órgão de Fomento / Edital' : 'Investidor / Sponsor';
     addPlayer(sponsorName, 'Patrocinador (Recursos/Poder)', 'Governança', '1');
     addPlayer(ap.desc?.owner, 'Proponente Institucional', ap.desc?.owner, '1.1');
     addPlayer(ap.desc?.resp, ap.desc?.respRole || 'Líder Técnico', ap.desc?.owner, '1.1.1');
-
-    // 2. Equipe e Aceite de Riscos (do Nexo / Aporte)
     (nx?.ident?.integrantes || '').split(/[,;\n]+/).forEach((m, i) => addPlayer(m, 'Especialista Squad', ap.desc?.owner, '1.1.' + (i + 2)));
     (nx?.validacao?.riscosResiduais || []).forEach(r => addPlayer(r.quemAceita, 'Aceite de Risco Residual', 'Stakeholder', '1.2'));
 
-    // 3. Post-its do Canvas (PLAYS Fase 1)
     const canvasItems = [];
     const addNote = (sec, text, color) => {
         if (text && String(text).trim()) canvasItems.push({ id: `postit-${ts}-${canvasItems.length + 1}`, text: String(text).trim(), sectionId: sec, color });
@@ -1554,7 +2002,6 @@ function converterAporteParaPlays(ap, nx, pv) {
     addNote('custo', `Hora técnica: R$ ${ap.costHour || 0} | Contrapartida: R$ ${ap.budget?.contraValor || 0}`, '#f8d7da');
     (nx?.validacao?.riscosResiduais || []).forEach(r => addNote('riscos', `[${r.tipo}] ${r.risco}`, '#f8d7da'));
 
-    // 4. Dossiê Textual para o Motor Semântico do PLAYS (payoff-notes)
     const dossieLinhas = [];
     if (pv) dossieLinhas.push(`DIAGNÓSTICO SETORIAL (Setor ${pv.sector || 'N/A'}): ${pv.effect}`);
     if (nx?.decisoesLog?.length) {
@@ -1580,7 +2027,9 @@ function exportarJsonPipeline(filename, obj) {
     const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = url; a.download = filename; a.click();
+    a.href = url;
+    a.download = filename;
+    a.click();
     setTimeout(() => URL.revokeObjectURL(url), 100);
 }
 
@@ -1602,7 +2051,6 @@ async function acionarExportacaoEtapa(de, para) {
     }
 }
 
-// Auditoria de coerência entre os 4 artefatos
 function auditarEsteiraProjeto(p) {
     const alertas = [];
     const pv = p.estagios.peixe?.dados;
@@ -1634,7 +2082,7 @@ async function renderizarAbaProjetos() {
     if (!sel || !view) return;
 
     if (!projetos.length) {
-        sel.innerHTML = '<option value="">Nenhum projeto na esteira</option>';
+        sel.innerHTML = '<option value="">Nenhum projeto na jornada</option>';
         view.innerHTML = '<div class="card-gente text-center text-xs text-gray-500 py-6">Clique em <b>➕ Novo Projeto</b> ou importe um JSON de qualquer etapa (Peixe-Voador, Nexo, Aporte ou PLAYS).</div>';
         return;
     }
@@ -1675,22 +2123,101 @@ async function renderizarAbaProjetos() {
         </div>`;
     });
     html += `</div>`;
-
-    const alertas = auditarEsteiraProjeto(p);
-    html += `
-    <div class="card-gente mt-3" style="border-left-color:${alertas.length ? 'var(--marrom)' : 'var(--verde)'}; background:${alertas.length ? '#fffaf0' : '#f0fff4'};">
-        <strong style="font-size:0.8rem; color:var(--azul); text-transform:uppercase;">🔍 Auditoria da Conexão entre Artefatos</strong>
-        ${alertas.length
-            ? `<ul style="margin:6px 0 0 18px; font-size:0.75rem; color:#555;">${alertas.map(a => `<li>${a}</li>`).join('')}</ul>`
-            : `<p style="font-size:0.75rem; color:var(--verde); margin-top:4px;">✅ Esteira íntegra: todos os vínculos metodológicos entre os 4 artefatos estão consistentes.</p>`}
-    </div>`;
-
     view.innerHTML = html;
 }
+
+async function renderizarAuditoria() {
+    const container = document.getElementById('auditoria-content');
+    if (!container) return;
+
+    const projetos = await obterProjetosPipeline();
+    const p = projetos.find(x => x.id === projetoAtivoId);
+
+    if (!p) {
+        container.innerHTML = `<div class="card-gente text-center text-xs text-gray-500 py-8">Selecione ou crie um projeto no Pipeline para ver a auditoria de coerência.</div>`;
+        return;
+    }
+
+    const alertas = auditarEsteiraProjeto(p);
+    container.innerHTML = `
+        <div class="card-gente" style="border-left-color:${alertas.length ? 'var(--marrom)' : 'var(--verde)'}; background:${alertas.length ? '#fffaf0' : '#f0fff4'};">
+            <strong style="font-size:0.85rem; color:var(--azul); text-transform:uppercase;">🔍 Auditoria — ${p.nome}</strong>
+            ${alertas.length
+                ? `<ul style="margin:10px 0 0 18px; font-size:0.8rem; color:#555; line-height:1.5;">${alertas.map(a => `<li>${a}</li>`).join('')}</ul>`
+                : `<p style="font-size:0.85rem; color:var(--verde); margin-top:8px;">✅ Jornada íntegra: todos os vínculos metodológicos entre os 4 artefatos estão consistentes.</p>`}
+        </div>
+        <div class="card-gente mt-3">
+            <p style="font-size:0.8rem; color:#666; margin:0;">
+                A auditoria verifica se as informações fluem corretamente entre Peixe-Voador → Nexo → Aporte → Plays, apontando lacunas metodológicas antes que se tornem problemas de execução.
+            </p>
+        </div>
+    `;
+}
+
+async function renderizarExportacoes() {
+    const container = document.getElementById('exportacoes-content');
+    if (!container) return;
+
+    const projetos = await obterProjetosPipeline();
+    const p = projetos.find(x => x.id === projetoAtivoId);
+
+    if (!p) {
+        container.innerHTML = `<div class="card-gente text-center text-xs text-gray-500 py-8">Selecione um projeto no Pipeline para habilitar as exportações de conversão.</div>`;
+        return;
+    }
+
+    const pv = !!p.estagios.peixe;
+    const nx = !!p.estagios.nexo;
+    const ap = !!p.estagios.aporte;
+
+    container.innerHTML = `
+        <div class="card-gente mb-3">
+            <strong style="font-size:0.85rem; color:var(--azul);">Projeto: ${p.nome}</strong>
+            <p style="font-size:0.75rem; color:#666; margin:6px 0 0;">Gere os arquivos de entrada para a próxima etapa da jornada.</p>
+        </div>
+
+        <div class="card-gente" style="border-left-color: var(--arcos); opacity:${pv ? 1 : 0.5};">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                <div>
+                    <strong style="font-size:0.9rem;">Peixe-Voador → Nexo</strong>
+                    <p style="font-size:0.75rem; color:#666; margin:4px 0 0;">Converte o diagnóstico CATWOE em mapa de sintomas, causas e oportunidades.</p>
+                </div>
+                <button class="btn-hub bg-azul" style="flex:0 0 auto; padding:10px 16px;"
+                    ${pv ? `onclick="acionarExportacaoEtapa('peixe','nexo')"` : 'disabled'}
+                    style="${pv ? '' : 'opacity:0.5; cursor:not-allowed;'}">
+                    📤 Gerar JSON
+                </button>
+            </div>
+        </div>
+
+        <div class="card-gente" style="border-left-color: var(--azul); opacity:${nx ? 1 : 0.5};">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                <div>
+                    <strong style="font-size:0.9rem;">Nexo → Aporte</strong>
+                    <p style="font-size:0.75rem; color:#666; margin:4px 0 0;">Estrutura evidências, arquitetura e validação no formato de pedido de aporte (STRL).</p>
+                </div>
+                <button class="btn-hub bg-azul" style="flex:0 0 auto; padding:10px 16px;"
+                    ${nx ? `onclick="acionarExportacaoEtapa('nexo','aporte')"` : 'disabled'}>
+                    📤 Gerar JSON
+                </button>
+            </div>
+        </div>
+
+        <div class="card-gente" style="border-left-color: var(--verde); opacity:${ap ? 1 : 0.5};">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                <div>
+                    <strong style="font-size:0.9rem;">Aporte → PLAYS</strong>
+                    <p style="font-size:0.75rem; color:#666; margin:4px 0 0;">Gera canvas de stakeholders, post-its e dossiê para modelagem de governança e Nash.</p>
+                </div>
+                <button class="btn-hub bg-azul" style="flex:0 0 auto; padding:10px 16px;"
+                    ${ap ? `onclick="acionarExportacaoEtapa('aporte','plays')"` : 'disabled'}>
+                    📤 Gerar JSON
+                </button>
+            </div>
+        </div>
+    `;
+}
+
 </script>
-
 </body>
-
-
 </html>
-
