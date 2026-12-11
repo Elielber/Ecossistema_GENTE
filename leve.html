@@ -1769,6 +1769,11 @@
                 <!-- Preenchido via JS -->
             </div>
 
+            <div id="editar-registro-bloco-quitacao" style="display: none; margin-bottom: 18px;">
+                <label style="font-size: 0.9rem; color: var(--secondary); display: block; margin-bottom: 6px;">Este pagamento quita o boleto do mês?</label>
+                <div class="chip-container" id="chips-quitacao-edit"></div>
+            </div>
+
             <div id="editar-registro-erro" style="display: none; background: var(--danger-soft); border-left: 3px solid var(--danger); padding: 10px 12px; border-radius: 10px; margin-bottom: 14px; font-size: 0.9rem; color: var(--danger);"></div>
 
             <button type="button" class="btn-primary" onclick="salvarEdicaoRegistro()">Salvar</button>
@@ -2260,19 +2265,6 @@ function _n0EscolherSituacao(id) {
     state.n0.situacaoEntrada = (id === 'pular') ? null : { id: id, em: new Date().toISOString() };
     try { salvarEstado(); } catch (_) {}
     _n0Avancar('prontidao');
-}
-
-function _renderN0Situacao(el) {
-    let html = `
-        <div class="home-header" style="margin-bottom:12px;"><div class="home-brand">Leve <span>Nível 0</span></div></div>
-        <div class="fala-avatar"><span class="icone">🛡️</span><span class="texto">O que está acontecendo com você hoje? Escolha o que mais se parece. Você não precisa saber todas as respostas para começar.</span></div>
-        <div class="card" style="border-left:4px solid var(--primary);">
-    `;
-    Object.keys(SITUACOES_ENTRADA_N0).forEach(id => {
-        html += `<button class="btn-option" onclick="_n0EscolherSituacao('${id}')">${SITUACOES_ENTRADA_N0[id].label}</button>`;
-    });
-    html += `<button class="btn-option" style="justify-content:center;margin-top:8px;" onclick="_n0EscolherSituacao('pular')">Prefiro não dizer agora</button></div>`;
-    el.innerHTML = html;
 }
 
 let _n0Etapa = 'intro';
@@ -3835,8 +3827,8 @@ function _n4HtmlPasso6(c) {
                         ${isPensao ? 'Pensão alimentícia (ficha separada)' : ('Dívida que pode esperar · posição ' + (idx + 1) + ' de ' + total)}
                     </div>
                     ${!isPensao ? `<div style="display:flex;gap:4px;">
-                        <button class="chip" style="padding:6px 12px;min-width:32px;min-height:32px;onclick="n4MoverOrdem('${_escHtmlObs(d.id)}','up')" ${idx === 0 ? 'disabled' : ''}>↑</button>
-                        <button class="chip" style="padding:6px 12px;min-width:32px;min-height:32px; onclick="n4MoverOrdem('${_escHtmlObs(d.id)}','down')" ${idx >= total - 1 ? 'disabled' : ''}>↓</button>
+                        <button class="chip" style="padding:6px 12px;min-width:32px;min-height:32px;" onclick="n4MoverOrdem('${_escHtmlObs(d.id)}','up')" ${idx === 0 ? 'disabled' : ''}>↑</button>
+                        <button class="chip" style="padding:6px 12px;min-width:32px;min-height:32px;" onclick="n4MoverOrdem('${_escHtmlObs(d.id)}','down')" ${idx >= total - 1 ? 'disabled' : ''}>↓</button>
                     </div>` : ''}
                 </div>
                 <label style="font-size:0.9rem;color:var(--secondary);">Nome</label>
@@ -7145,6 +7137,8 @@ function calcularTaxaViabilidadeConsumo(orc, forcarProtecao = null) {
 }
 
 
+
+
 // COMPROMISSO RESERVADO — conta com vencimento (Base/Vida)
 // A conta com vencimento tem a reserva garantida na semana do vencimento.
 // Pagar antes puxa a reserva para a semana do pagamento (limite sobe) e
@@ -7211,23 +7205,113 @@ function _alocacoesAntecipadasConta(cat, semana) {
     return d.alocs.filter(a => a.venc > _semanaDaData(a.pago).fim);
 }
 
+function _ehBoleto(cat) {
+    return !!(cat && cat.tipo === 'conta' && Number(cat.vencimento) >= 1 && Number(cat.vencimento) <= 31 &&
+        (cat.caixa === 'base' || cat.caixa === 'vida' || cat.caixa === 'futuro'));
+}
+
+function _valorCategoriaNoMes(orc, cat, mesYYYYMM) {
+    if (!cat) return 0;
+    const mesAtual = _mesAtualYYYYMM();
+    const pm = orc && orc.planoMeses && orc.planoMeses[mesYYYYMM];
+    if (mesYYYYMM < mesAtual && pm && Array.isArray(pm.saidas)) {
+        const item = pm.saidas.find(s => s && s.id && s.id === cat.id);
+        return item ? (Number(item.valor) || 0) : 0;
+    }
+    return Number(cat.valor) || 0;
+}
+
+function _congelarMesesAnteriores(orc) {
+    if (!orc) return;
+    if (!orc.planoMeses || typeof orc.planoMeses !== 'object') orc.planoMeses = {};
+    const mesAtual = _mesAtualYYYYMM();
+    let menor = (typeof _ocPrimeiroMes === 'function') ? _ocPrimeiroMes(orc) : mesAtual;
+    const inicioUso = _inicioUsoApp();
+    if (inicioUso && inicioUso.slice(0, 7) < menor) menor = inicioUso.slice(0, 7);
+    const limite = _ocDeslocarMes(mesAtual, -(PLANO_MESES_MAX - 1));
+    if (limite && menor < limite) menor = limite;
+
+    let cursor = menor;
+    while (cursor && cursor < mesAtual) {
+        if (!orc.planoMeses[cursor]) {
+            const plano = _planoVivo(orc, cursor);
+            plano.gravadoEm = new Date().toISOString();
+            orc.planoMeses[cursor] = plano;
+        }
+        cursor = _ocDeslocarMes(cursor, 1);
+    }
+    const chaves = Object.keys(orc.planoMeses).sort();
+    while (chaves.length > PLANO_MESES_MAX) delete orc.planoMeses[chaves.shift()];
+}
+
+function _planoCapturarBaseSnapshot(orc) {
+    const fontes = ((orc && orc.rendaDetalhe && orc.rendaDetalhe.fontes) || [])
+        .filter(f => f && Number(f.valor) > 0)
+        .map(f => JSON.parse(JSON.stringify(f)));
+    const cats = ((orc && orc.categorias) || [])
+        .filter(c => c && Number(c.valor) > 0 && !_categoriaParcelasQuitada(c))
+        .map(c => JSON.parse(JSON.stringify(c)));
+    return { entradas: fontes, saidas: cats };
+}
+
+function _congelarPlanoPlanejadoAntesEdicao(orc) {
+    const p = orc && orc.planoPlanejado;
+    if (!p || typeof p !== 'object' || p.aplicadoEm || p.descartadoEm) return;
+    if (!p.baseSnapshot) {
+        p.baseSnapshot = _planoCapturarBaseSnapshot(orc);
+    }
+}
+
+function _prepararEdicaoPlanoCorrente(orc) {
+    _congelarMesesAnteriores(orc);
+    _congelarPlanoPlanejadoAntesEdicao(orc);
+}
+
+function _registrarSnapshotMesCorrente(orc) {
+    if (!orc) return;
+    if (!orc.planoMeses || typeof orc.planoMeses !== 'object') orc.planoMeses = {};
+    const mes = _mesAtualYYYYMM();
+    const plano = _planoVivo(orc, mes);
+    plano.gravadoEm = new Date().toISOString();
+    orc.planoMeses[mes] = plano;
+    const chaves = Object.keys(orc.planoMeses).sort();
+    while (chaves.length > PLANO_MESES_MAX) delete orc.planoMeses[chaves.shift()];
+}
+
 /**
  * Núcleo: distribui os pagamentos (gasto direto/cartão da categoria) pelas ocorrências do vencimento,
  * a mais antiga em aberto primeiro. Devolve as ocorrências com o que ainda falta pagar (restante)
  * e cada alocação (pagamento → ocorrência).
  */
-function _distribuirPagamentosConta(cat, registros, deOcIso, ateOcIso, dePagIso, atePagIso) {
-    const valor = Number(cat && cat.valor) || 0;
-    if (!cat || valor <= 0) return { ocs: [], alocs: [] };
-    // Vencimentos anteriores ao início do uso do app não contam como "em aberto"
+function _distribuirPagamentosConta(cat, registros, deOcIso, ateOcIso, dePagIso, atePagIso, orc) {
+    const orcRef = orc || (typeof state !== 'undefined' && state && state.orcamento) || null;
+    const valorPadrao = Number(cat && cat.valor) || 0;
+    if (!cat || valorPadrao <= 0) return { ocs: [], alocs: [] };
     const inicioUso = _inicioUsoApp();
     const ocs = _ocorrenciasVencimento(cat, deOcIso, ateOcIso)
         .filter(v => !inicioUso || v >= inicioUso)
-        .map(v => ({ venc: v, restante: valor }));
+        .map(v => {
+            const vMes = _valorCategoriaNoMes(orcRef, cat, v.slice(0, 7));
+            return {
+                venc: v,
+                valorOrcado: vMes,
+                valorEfetivo: vMes,
+                pago: 0,
+                restante: vMes,
+                quitada: vMes <= 0
+            };
+        });
+
     const pagamentos = (registros || [])
         .filter(r => !r.anulado && (r.tipo === 'gasto_direto' || r.tipo === 'gasto_cartao') &&
             ((r.categoriaId && r.categoriaId === cat.id) || (!r.categoriaId && r.categoria && r.categoria === cat.nome)))
-        .map(r => ({ iso: _isoLocalDe(r.data), valor: Number(_valorEfetivoRegistro(r)) || 0, mes: r.mesReferencia || null }))
+        .map(r => ({
+            iso: _isoLocalDe(r.data),
+            valor: Number(_valorEfetivoRegistro(r)) || 0,
+            mes: r.mesReferencia || null,
+            quita: !!r.quitaBoleto,
+            quitaMes: r.quitaBoletoMes || null
+        }))
         .filter(p => p.valor > 0 && p.iso >= dePagIso && p.iso <= atePagIso)
         .sort((a, b) => (a.iso < b.iso ? -1 : a.iso > b.iso ? 1 : 0));
 
@@ -7235,20 +7319,66 @@ function _distribuirPagamentosConta(cat, registros, deOcIso, ateOcIso, dePagIso,
     pagamentos.forEach(p => {
         let v = p.valor;
         const limiteAntigo = _addDiasIso(p.iso, -45);
-        let cands = ocs.filter(o => o.restante > 0.05 && o.venc >= limiteAntigo);
-        if (p.mes) {
-            const pref = cands.filter(o => o.venc.slice(0, 7) === p.mes);
+        let cands = ocs.filter(o => !o.quitada && o.restante > 0.05 && o.venc >= limiteAntigo);
+        const mesPref = p.mes || p.quitaMes;
+        if (mesPref) {
+            const pref = cands.filter(o => o.venc.slice(0, 7) === mesPref);
             if (pref.length) cands = pref.concat(cands.filter(o => pref.indexOf(o) < 0));
+        }
+        if (p.quita && cands.length > 0) {
+            const o = cands[0];
+            o.pago += v;
+            o.valorEfetivo = o.pago;
+            o.restante = 0;
+            o.quitada = true;
+            alocs.push({ pago: p.iso, venc: o.venc, valor: v, quitou: true });
+            return;
         }
         for (let k = 0; k < cands.length && v > 0.05; k++) {
             const o = cands[k];
             const a = Math.min(v, o.restante);
+            o.pago += a;
             o.restante -= a;
+            if (o.restante <= 0.05) {
+                o.restante = 0;
+                o.quitada = true;
+                o.valorEfetivo = o.pago;
+            }
             v -= a;
-            alocs.push({ pago: p.iso, venc: o.venc, valor: a });
+            alocs.push({ pago: p.iso, venc: o.venc, valor: a, quitou: false });
         }
     });
     return { ocs: ocs, alocs: alocs };
+}
+
+function _distribuicaoBoletoParaSemana(cat, semana, orc) {
+    const orcRef = orc || (typeof state !== 'undefined' && state && state.orcamento) || null;
+    if (!cat || !semana || !semana.inicio || !semana.fim || !orcRef) return { ocs: [], alocs: [] };
+    const deIso = _addDiasIso(semana.inicio, -75);
+    return _distribuirPagamentosConta(cat, orcRef.historicoRegistros,
+        _addDiasIso(deIso, -45), _addDiasIso(semana.fim, 60), deIso, semana.fim, orcRef);
+}
+
+function _boletoQuitadoNaSemana(cat, semana, orc) {
+    if (!cat || !semana || !_ehContaComVencimento(cat)) return false;
+    const d = _distribuicaoBoletoParaSemana(cat, semana, orc);
+    return d.ocs.some(o => o.quitada && d.alocs.some(a => a.venc === o.venc && a.pago >= semana.inicio && a.pago <= semana.fim));
+}
+
+function _ajusteQuitacaoTardiaCaixa(caixa, semana, orc) {
+    const orcRef = orc || (typeof state !== 'undefined' && state && state.orcamento) || null;
+    if (!semana || !semana.inicio || !semana.fim || !orcRef || (caixa !== 'base' && caixa !== 'vida')) return 0;
+    let delta = 0;
+    (orcRef.categorias || []).filter(c => c && c.caixa === caixa && _ehContaComVencimento(c)).forEach(cat => {
+        const d = _distribuicaoBoletoParaSemana(cat, semana, orcRef);
+        d.ocs.forEach(o => {
+            if (!o.quitada || o.venc >= semana.inicio) return;
+            const pagoNestaSemana = d.alocs.some(a => a.venc === o.venc && a.pago >= semana.inicio && a.pago <= semana.fim);
+            if (!pagoNestaSemana) return;
+            delta += (o.valorEfetivo - o.valorOrcado);
+        });
+    });
+    return delta;
 }
 
 /** Ocorrências do boleto com o que falta pagar, vistas de hoje (usadas por Fluxo, Simulador e Plano). */
@@ -7491,18 +7621,13 @@ function _linhasTransferenciaCategoria(cat, semana) {
     }).join('');
 }
 
-/**
- * Limite semanal de uma categoria.
- * opcoes.aplicarProtecao = true → multiplica pela taxa de viabilidade (capacidade).
- * Default false → plano declarado, sem reescrever o combinado.
- */
 function calcularLimiteCategoriaSemana(cat, semana, opcoes) {
     opcoes = opcoes || {};
     if (!cat || !semana) return 0;
-    
+
     let estaQuitada = _categoriaParcelasQuitada(cat);
     if (estaQuitada) {
-        const pagouNestaSemana = (state.orcamento.historicoRegistros || []).some(r => 
+        const pagouNestaSemana = (state.orcamento.historicoRegistros || []).some(r =>
             (r.tipo === 'pagamento_divida' || r.tipo === 'aporte_reserva' || r.tipo === 'gasto_direto' || r.tipo === 'gasto_cartao') &&
             r.categoriaId === cat.id &&
             r.data >= semana.inicio + 'T00:00:00' &&
@@ -7516,25 +7641,81 @@ function calcularLimiteCategoriaSemana(cat, semana, opcoes) {
     if (valor <= 0) return 0;
 
     if (cat.tipo === 'conta' && cat.vencimento) {
-        // Compromisso reservado: valor cheio na semana do vencimento; pagamento antecipado move a reserva
-        const vencNaSemana = _ocorrenciasVencimento(cat, semana.inicio, semana.fim).length > 0;
-        let planoConta = vencNaSemana ? valor : 0;
         if (_ehContaComVencimento(cat)) {
-            planoConta = Math.max(0, planoConta + _ajusteAntecipacaoCategoria(cat, semana).delta);
+            const dist = _distribuicaoBoletoParaSemana(cat, semana, state.orcamento);
+            let planoConta = dist.ocs
+                .filter(o => o.venc >= semana.inicio && o.venc <= semana.fim)
+                .reduce((s, o) => s + (Number(o.valorEfetivo) || 0), 0);
+            const deltaAnt = dist.alocs
+                .filter(a => a.venc > _semanaDaData(a.pago).fim)
+                .reduce((d, a) => {
+                    const pagoNaSemana = a.pago >= semana.inicio && a.pago <= semana.fim;
+                    const vencNaSemana = a.venc >= semana.inicio && a.venc <= semana.fim;
+                    if (pagoNaSemana && !vencNaSemana) return d + a.valor;
+                    if (vencNaSemana && !pagoNaSemana) return d - a.valor;
+                    return d;
+                }, 0);
+            planoConta = Math.max(0, planoConta + deltaAnt);
+            return planoConta + _ajusteTransferenciaMeta(cat, semana);
         }
-        return planoConta + _ajusteTransferenciaMeta(cat, semana);
+
+        // Futuro (conta com vencimento)
+        const ocs = _ocorrenciasVencimento(cat, semana.inicio, semana.fim);
+        if (ocs.length === 0) return _ajusteTransferenciaMeta(cat, semana);
+        const planoFuturo = ocs.reduce((s, v) => s + _valorEfetivoFuturoNoMes(cat, state.orcamento, v.slice(0, 7)), 0);
+        return planoFuturo + _ajusteTransferenciaMeta(cat, semana);
     }
 
     let baseSemanal = valor / DIVISOR_SEMANAL;
-    // Item 5: proteção NÃO reescreve o plano — só a capacidade
     if (opcoes.aplicarProtecao && state.orcamento && (state.orcamento.nivel || 1) >= 3) {
         const taxas = calcularTaxaViabilidadeConsumo(state.orcamento);
         if (cat.caixa === 'base') baseSemanal *= (taxas.taxaBase != null ? taxas.taxaBase : 1);
         else if (cat.caixa === 'vida') baseSemanal *= (taxas.taxaVida != null ? taxas.taxaVida : 1);
     }
-    
+
     return baseSemanal + _ajusteTransferenciaMeta(cat, semana);
 }
+
+function sincronizarLimitesSemanaAtual() {
+    const semana = state.orcamento && state.orcamento.semanaAtual;
+    if (!semana || semana.fechada) return;
+
+    ['base', 'vida'].forEach(cx => {
+        if (!semana[cx]) return;
+        if (typeof semana[cx].sobraAnteriorBase !== 'number') {
+            semana[cx].sobraAnteriorBase = Number(semana[cx].sobraAnterior) || 0;
+        }
+        const sobraBase = semana[cx].sobraAnteriorBase;
+        const deltaTardio = _ajusteQuitacaoTardiaCaixa(cx, semana, state.orcamento);
+        let lim = calcularLimiteCaixaSemana(cx, semana);
+        let cap = (state.orcamento.nivel || 1) >= 3 ? calcularLimiteCaixaSemana(cx, semana, { aplicarProtecao: true }) : lim;
+
+        if (deltaTardio < -0.005) {
+            const novaSobra = Math.max(0, sobraBase + deltaTardio);
+            const restoNeg = (sobraBase + deltaTardio) < 0 ? (sobraBase + deltaTardio) : 0;
+            semana[cx].sobraAnterior = novaSobra;
+            lim = Math.max(0, lim + restoNeg);
+            cap = Math.max(0, cap + restoNeg);
+        } else {
+            semana[cx].sobraAnterior = sobraBase;
+            if (deltaTardio > 0.005) {
+                lim += deltaTardio;
+                cap += deltaTardio;
+            }
+        }
+        semana[cx].limite = lim;
+        semana[cx].capacidade = cap;
+    });
+
+    semana.futuro.limite = calcularLimiteCaixaSemana('futuro', semana);
+    semana.futuro.capacidade = semana.futuro.limite;
+
+    const rendaMensal = state.orcamento.base?.rendaBase || 0;
+    if (typeof semana.rendaEstimada !== 'number' || semana.rendaEstimada <= 0) {
+        semana.rendaEstimada = rendaMensal / DIVISOR_SEMANAL;
+    }
+}
+
 
 /**
  * Limite (plano) total de uma caixa na semana.
@@ -7566,30 +7747,7 @@ function calcularLimiteCaixaSemana(caixa, semana, opcoes) {
  * Atualiza limites da semana aberta.
  * limite = plano declarado; capacidade = o que o caixa aguenta com proteção (N3).
  */
-function sincronizarLimitesSemanaAtual() {
-    const semana = state.orcamento && state.orcamento.semanaAtual;
-    if (!semana || semana.fechada) return;
 
-    semana.base.limite = calcularLimiteCaixaSemana('base', semana);
-    semana.vida.limite = calcularLimiteCaixaSemana('vida', semana);
-    semana.futuro.limite = calcularLimiteCaixaSemana('futuro', semana);
-
-    // Capacidade: só Base/Vida em N3 com proteção; Futuro = plano (meta mínima)
-    if ((state.orcamento.nivel || 1) >= 3) {
-        semana.base.capacidade = calcularLimiteCaixaSemana('base', semana, { aplicarProtecao: true });
-        semana.vida.capacidade = calcularLimiteCaixaSemana('vida', semana, { aplicarProtecao: true });
-        semana.futuro.capacidade = semana.futuro.limite;
-    } else {
-        semana.base.capacidade = semana.base.limite;
-        semana.vida.capacidade = semana.vida.limite;
-        semana.futuro.capacidade = semana.futuro.limite;
-    }
-
-    const rendaMensal = state.orcamento.base?.rendaBase || 0;
-    if (typeof semana.rendaEstimada !== 'number' || semana.rendaEstimada <= 0) {
-        semana.rendaEstimada = rendaMensal / DIVISOR_SEMANAL;
-    }
-}
 
 function atualizarTotaisEnvelopes() {
     if (!state.orcamento) return;
@@ -10497,6 +10655,12 @@ function calcularCarregoCategoriasDaSemana(semana) {
             if (estouro < 0.5) estouro = 0;
             if (sobra < 0.5) sobra = 0;
         }
+        let reservadaFinal = isBoleto;
+        if (!isFuturoCat && isBoleto && _boletoQuitadoNaSemana(cat, semana, state.orcamento)) {
+            estouro = 0;
+            sobra = 0;
+            reservadaFinal = false;
+        }
 
         const aceleracao = isFuturoCat ? Math.max(0, gastoSem - metaSem) : 0;
         const atrasado = isFuturoCat ? Math.max(0, metaSem - gastoSem) : 0;
@@ -10511,7 +10675,7 @@ function calcularCarregoCategoriasDaSemana(semana) {
                 passivoEntrada,
                 estouro,
                 sobra,
-                reservada: isBoleto,
+                reservada: reservadaFinal,
                 aceleracao,
                 atrasado
             };
@@ -11644,7 +11808,145 @@ function seguirAposCategoria() {
         }
     }
 
-    confirmarRegistro(registroTemporario.categoriaNome || null);
+    _prepararPerguntaQuitacaoOuConfirmar(() => confirmarRegistro(registroTemporario.categoriaNome || null));
+}
+
+function _boletoMesJaQuitado(cat, orc, mesRef) {
+    if (!cat || !orc || !mesRef) return false;
+    if (cat.caixa === 'futuro') return _obrigacaoQuitadaNoMes(cat, orc, mesRef);
+    const ocs = _ocorrenciasBoletoHoje(orc, cat);
+    const oc = ocs.find(o => o.venc.slice(0, 7) === mesRef);
+    if (oc) return !!oc.quitada || oc.restante <= 0.05;
+    return _contaEstaPagaNoMes(cat, orc);
+}
+
+function _ocorrenciaAlvoBoleto(cat, orc, dataISO, mesRef) {
+    const mesRegistro = mesRef || _isoLocalDe(dataISO || new Date().toISOString()).slice(0, 7);
+    const orcadoMes = _valorCategoriaNoMes(orc, cat, mesRegistro);
+
+    if (cat.caixa === 'futuro') {
+        const jaPago = _pagoDaObrigacaoNoMes(cat, orc, mesRegistro);
+        const quitada = _obrigacaoQuitadaNoMes(cat, orc, mesRegistro);
+        return {
+            mes: mesRegistro,
+            valorOrcado: orcadoMes,
+            jaPago: jaPago,
+            restante: quitada ? 0 : Math.max(0, orcadoMes - jaPago),
+            quitada: quitada
+        };
+    }
+
+    const hojeIso = _isoLocalDe(dataISO || new Date().toISOString());
+    const dist = _distribuicaoBoletoParaSemana(cat, { inicio: _addDiasIso(hojeIso, -35), fim: _addDiasIso(hojeIso, 35) }, orc);
+    const limiteAntigo = _addDiasIso(hojeIso, -45);
+    let cands = dist.ocs.filter(o => !o.quitada && o.restante > 0.05 && o.venc >= limiteAntigo);
+    if (mesRef) {
+        const pref = cands.filter(o => o.venc.slice(0, 7) === mesRef);
+        if (pref.length) cands = pref;
+    }
+    if (cands.length > 0) {
+        const o = cands[0];
+        return {
+            mes: o.venc.slice(0, 7),
+            valorOrcado: o.valorOrcado,
+            jaPago: o.pago,
+            restante: o.restante,
+            quitada: false
+        };
+    }
+    return { mes: mesRegistro, valorOrcado: orcadoMes, jaPago: orcadoMes, restante: 0, quitada: true };
+}
+
+function _prepararPerguntaQuitacaoOuConfirmar(proxPasso) {
+    const orc = state.orcamento;
+    const cat = registroTemporario && registroTemporario.categoriaId
+        ? (orc.categorias || []).find(c => c.id === registroTemporario.categoriaId)
+        : null;
+    const valor = Number(registroTemporario && (registroTemporario.valorEmitir || registroTemporario.valor)) || 0;
+    const dataISO = (registroTemporario && registroTemporario.data) || new Date().toISOString();
+
+    if (!cat || !_ehBoleto(cat)) {
+        proxPasso();
+        return;
+    }
+
+    const mesData = _isoLocalDe(dataISO).slice(0, 7);
+    let mesRef = registroTemporario.mesReferencia || null;
+
+    if (!mesRef && _boletoMesJaQuitado(cat, orc, mesData)) {
+        const dataRef = new Date(dataISO);
+        const proxMes = new Date(dataRef.getFullYear(), dataRef.getMonth() + 1, 1);
+        const proxMesStr = proxMes.getFullYear() + '-' + String(proxMes.getMonth() + 1).padStart(2, '0');
+        const ehAdiantamento = confirm(
+            `Você já quitou "${cat.nome}" neste mês.\n\n` +
+            `Este novo valor é um ADIANTAMENTO para o mês de ${_rotuloMesAno(proxMesStr)}?`
+        );
+        if (ehAdiantamento) {
+            mesRef = proxMesStr;
+            registroTemporario.mesReferencia = mesRef;
+        }
+    }
+
+    const alvo = _ocorrenciaAlvoBoleto(cat, orc, dataISO, mesRef);
+
+    // Regra 2: pergunta SOMENTE se o valor for diferente do orçado/restante esperado
+    if (alvo.restante > 0.05 && Math.abs(valor - alvo.restante) <= 0.005) {
+        registroTemporario.quitaBoleto = true;
+        registroTemporario.quitaBoletoMes = alvo.mes;
+        proxPasso();
+        return;
+    }
+
+    if (typeof registroTemporario.quitaBoleto === 'boolean') {
+        if (registroTemporario.quitaBoleto && !registroTemporario.quitaBoletoMes) {
+            registroTemporario.quitaBoletoMes = alvo.mes;
+        }
+        proxPasso();
+        return;
+    }
+
+    // Abre a pergunta explícita no modal de diálogo
+    const fmt = formatarMoeda;
+    const modalReg = document.getElementById('modal-registro');
+    if (modalReg && !modalReg.classList.contains('ativo')) {
+        modalReg.classList.add('ativo');
+        resetDialogoTurno();
+    }
+    const quem = _personagemRegistro(cat.caixa, 'gasto');
+    const txtRef = alvo.jaPago > 0.05 && alvo.restante > 0.05
+        ? `Faltavam <strong>${fmt(alvo.restante)}</strong> do orçado de ${fmt(alvo.valorOrcado)}`
+        : `O orçado de <strong>${_escHtmlObs(cat.nome)}</strong> (${_rotuloMesAno(alvo.mes)}) é <strong>${fmt(alvo.valorOrcado)}</strong>`;
+    dialogoPushPersonagem(quem,
+        `${txtRef}, e você está lançando <strong>${fmt(valor)}</strong>. Esse pagamento é parcial ou quita o boleto do mês?`);
+
+    window._acaoAposQuitacaoBoleto = () => {
+        if (cat.caixa === 'futuro') confirmarPagamentoParcela();
+        else if (registroTemporario.cartaoId) confirmarRegistroCartao();
+        else confirmarRegistro(registroTemporario.categoriaNome || null);
+    };
+
+    _pintarModalRegistroDialogo(`
+        <button type="button" class="btn-option" onclick="registroResponderQuitacaoBoleto(true, '${alvo.mes}')">
+            <span style="font-size:1.3rem;">✅</span>
+            <span><strong>Quita o boleto do mês</strong><br>
+            <span style="font-size:0.9rem;font-weight:500;color:var(--secondary);">Sem saldo em aberto; diferença fica só no Orçado × Realizado</span></span>
+        </button>
+        <button type="button" class="btn-option" onclick="registroResponderQuitacaoBoleto(false, '${alvo.mes}')">
+            <span style="font-size:1.3rem;">🌓</span>
+            <span><strong>É um pagamento parcial</strong><br>
+            <span style="font-size:0.9rem;font-weight:500;color:var(--secondary);">Mantém a diferença em aberto neste mês</span></span>
+        </button>
+    `, 'Parcial ou quita o mês?');
+}
+
+function registroResponderQuitacaoBoleto(quita, mesAlvo) {
+    if (!registroTemporario) return;
+    registroTemporario.quitaBoleto = !!quita;
+    registroTemporario.quitaBoletoMes = quita ? mesAlvo : null;
+    dialogoPushUsuario(quita ? 'Quita o boleto do mês' : 'Pagamento parcial');
+    const fn = window._acaoAposQuitacaoBoleto;
+    window._acaoAposQuitacaoBoleto = null;
+    if (typeof fn === 'function') fn();
 }
 
 function confirmarRegistro(nomeCategoria) {
@@ -11703,9 +12005,10 @@ function confirmarRegistro(nomeCategoria) {
         const cat = (state.orcamento.categorias || []).find(c => c.id === registroTemporario.categoriaId);
         
         // Só faz sentido perguntar para contas com vencimento definido
-        if (cat && cat.tipo === 'conta') {
+        // Adiantamento: se o fluxo de quitação já definiu mesReferencia/quitaBoleto, não pergunta de novo.
+        // Para boletos (_ehBoleto), a pergunta de adiantamento já foi feita em _prepararPerguntaQuitacaoOuConfirmar.
+        if (cat && cat.tipo === 'conta' && !registroTemporario.mesReferencia && typeof registroTemporario.quitaBoleto !== 'boolean') {
             const jaPagoNoMes = _temRegistroPagoNoMes(cat, state.orcamento);
-            
             if (jaPagoNoMes) {
                 // Pega o mês e ano da data do registro (para não bugar se a pessoa registrar no dia 31 às 23h)
                 const dataRef = new Date(dataISO);
@@ -11723,6 +12026,10 @@ function confirmarRegistro(nomeCategoria) {
                     fala += ` Anotado como adiantamento de <strong>${rotuloProxMes}</strong>. No fluxo do próximo mês, essa conta já vai constar como paga.`;
                 }
             }
+        }
+        // Se a pergunta de quitação já definiu mesReferencia, respeita
+        if (registroTemporario.mesReferencia) {
+            mesReferencia = registroTemporario.mesReferencia;
         }
     }
 
@@ -11752,8 +12059,23 @@ function confirmarRegistro(nomeCategoria) {
         custodiaId: registroTemporario.custodiaId || null,
         cartaoId: null,
         saldoAtualizado: !!registroTemporario.custodiaId,
-        mesReferencia: mesReferencia // <-- TAG SALVA AQUI
+        mesReferencia: mesReferencia, // <-- TAG SALVA AQUI
+        quitaBoleto: !!registroTemporario.quitaBoleto,
+        quitaBoletoMes: registroTemporario.quitaBoleto
+            ? (registroTemporario.quitaBoletoMes || mesReferencia || _isoLocalDe(dataISO).slice(0, 7))
+            : null
     };
+    if (regNovo.quitaBoleto) {
+        const catQ = registroTemporario.categoriaId
+            ? (state.orcamento.categorias || []).find(c => c.id === registroTemporario.categoriaId)
+            : null;
+        const orcadoQ = catQ ? (Number(catQ.valor) || 0) : 0;
+        if (orcadoQ > 0 && Math.abs(valor - orcadoQ) > 0.005) {
+            fala += ' Boleto quitado no mês (diferença registrada no Orçado × Realizado).';
+        } else {
+            fala += ' Boleto quitado no mês.';
+        }
+    }
     state.orcamento.historicoRegistros.push(regNovo);
 
     verificarGatilhoNivel2();
@@ -12704,6 +13026,7 @@ function salvarFonteRenda(origem, temGenerica) { const nome = document.getElemen
     
     const eraEdicao = !!fonteRendaEditandoId; const fontePreEdicao = eraEdicao ? state.orcamento.rendaDetalhe.fontes.find(f => f.id === fonteRendaEditandoId) : null; const naturezaAnterior = fontePreEdicao ? (fontePreEdicao.natureza || null) : null;
 
+    _prepararEdicaoPlanoCorrente(state.orcamento);
     if (fonteRendaEditandoId) {
         // MODO EDIÇÃO
         const fonte = state.orcamento.rendaDetalhe.fontes.find(f => f.id === fonteRendaEditandoId);
@@ -12774,8 +13097,9 @@ function salvarFonteRenda(origem, temGenerica) { const nome = document.getElemen
         state.orcamento.base.rendaBase = state.orcamento.rendaDetalhe.fontes.reduce((s, f) => s + (Number(f.valor) || 0), 0);
     }
     
-    sincronizarRendaBase();
+        sincronizarRendaBase();
 
+    _registrarSnapshotMesCorrente(state.orcamento);
     salvarEstado();
     renderizarDetalheRenda();
 }
@@ -12784,9 +13108,11 @@ function removerFonteRenda(id) {
     const confirmar = confirm("Remover esta fonte de renda?");
     if (!confirmar) return;
 
+    _prepararEdicaoPlanoCorrente(state.orcamento);
     state.orcamento.rendaDetalhe.fontes = (state.orcamento.rendaDetalhe.fontes || []).filter(f => f.id !== id);
     if (typeof _tickOnboardingNivel2AposFonte === "function") _tickOnboardingNivel2AposFonte();
     sincronizarRendaBase();
+    _registrarSnapshotMesCorrente(state.orcamento);
     salvarEstado();
     renderizarDetalheRenda();
 }
@@ -13598,6 +13924,7 @@ if (tipoCategoriaSelecionado === 'conta' && !vencimento) {
     }
 
     // === SALVAMENTO ===
+    _prepararEdicaoPlanoCorrente(state.orcamento);
     if (categoriaEditandoId) {
         const cat = (state.orcamento.categorias || []).find(c => c.id === categoriaEditandoId);
         if (!cat) return;
@@ -13638,6 +13965,7 @@ if (tipoCategoriaSelecionado === 'conta' && !vencimento) {
     // A MÁGICA ACONTECE AQUI: Recalcula todos os totais baseados nas categorias
     atualizarTotaisEnvelopes(); 
     
+    _registrarSnapshotMesCorrente(state.orcamento);
     salvarEstado();
     if (caixa === 'base' && typeof _tickOnboardingNivel2AposCategoriaBase === 'function') {
         _tickOnboardingNivel2AposCategoriaBase();
@@ -13664,10 +13992,12 @@ function removerCategoria(id) {
     if (!confirmar) return;
     if (categoriaEditandoId === id) categoriaEditandoId = null;
 
+    _prepararEdicaoPlanoCorrente(state.orcamento);
     state.orcamento.categorias = (state.orcamento.categorias || []).filter(c => c.id !== id);
     
     // Mágica: Recalcula tudo do zero
     atualizarTotaisEnvelopes();
+    _registrarSnapshotMesCorrente(state.orcamento);
     salvarEstado();
     
     // Redireciona para a tela correta dependendo de onde o usuário estava
@@ -13956,7 +14286,8 @@ function _saldoDevedorEfetivo(cat) {
  * - Só avança parcelasPagas quando o pagamento cobre ≥ 1 parcela (ou múltiplas).
  * - Não inventa saldo se o campo for null.
  */
-function _aplicarPagamentoPassivo(cat, valorPago) {
+function _aplicarPagamentoPassivo(cat, valorPago, opcoes) {
+    opcoes = opcoes || {};
     if (!cat || !(valorPago > 0)) return { parcelasAvancadas: 0 };
     let parcelasAvancadas = 0;
     const parcela = Number(cat.valor) || 0;
@@ -13965,43 +14296,38 @@ function _aplicarPagamentoPassivo(cat, valorPago) {
         if (typeof cat.saldoDevedor === 'number' && !isNaN(cat.saldoDevedor)) {
             cat.saldoDevedor = Math.max(0, cat.saldoDevedor - valorPago);
         }
-        // Avança parcelas só se há parcelamento e o valor cobre parcelas inteiras
         if (parcela > 0 && (Number(cat.parcelasTotais) || 0) > 0) {
-            const cabem = Math.floor((valorPago + 0.001) / parcela);
+            const maxAvanco = Math.max(0, (Number(cat.parcelasTotais) || 0) - (Number(cat.parcelasPagas) || 0));
+            let cabem = Math.floor((valorPago + 0.001) / parcela);
+            if (opcoes.quitaBoleto && cabem === 0 && maxAvanco > 0) {
+                cabem = 1; // quitação do boleto do mês (ex.: desconto) avança a parcela do mês
+            }
             if (cabem >= 1) {
-                const maxAvanco = Math.max(0, (Number(cat.parcelasTotais) || 0) - (Number(cat.parcelasPagas) || 0));
                 parcelasAvancadas = Math.min(cabem, maxAvanco);
                 cat.parcelasPagas = (Number(cat.parcelasPagas) || 0) + parcelasAvancadas;
             }
-            // Pagamento parcial (< 1 parcela): abate saldo, não conta parcela
-        } else if (parcela > 0 && valorPago + 0.001 >= parcela) {
-            // Dívida contínua com valor de parcela: 1 "ciclo" se pagou o combinado
-            parcelasAvancadas = Math.floor((valorPago + 0.001) / parcela);
+        } else if (parcela > 0 && (valorPago + 0.001 >= parcela || opcoes.quitaBoleto)) {
+            parcelasAvancadas = opcoes.quitaBoleto ? Math.max(1, Math.floor((valorPago + 0.001) / parcela)) : Math.floor((valorPago + 0.001) / parcela);
             cat.parcelasPagas = (Number(cat.parcelasPagas) || 0) + parcelasAvancadas;
         }
-        // Se saldo zera e há parcelas, considera quitada no contador
         if (typeof cat.saldoDevedor === 'number' && cat.saldoDevedor <= 0.005
             && (Number(cat.parcelasTotais) || 0) > 0) {
             cat.parcelasPagas = Number(cat.parcelasTotais) || cat.parcelasPagas;
         }
     } else if (cat.subtipo === 'reserva') {
-        // Reserva: só progresso; parcelasPagas é contagem informativa se houver meta de aportes
-        if (parcela > 0 && valorPago + 0.001 >= parcela) {
-            parcelasAvancadas = Math.floor((valorPago + 0.001) / parcela);
+        if (parcela > 0 && (valorPago + 0.001 >= parcela || opcoes.quitaBoleto)) {
+            parcelasAvancadas = Math.max(opcoes.quitaBoleto ? 1 : 0, Math.floor((valorPago + 0.001) / parcela));
             cat.parcelasPagas = (Number(cat.parcelasPagas) || 0) + parcelasAvancadas;
         }
     }
     return { parcelasAvancadas };
 }
 
-// BUG-3: aplica o pagamento e devolve também o efeito EFETIVO no passivo (delta medido DEPOIS dos
-// clamps e do forçamento de parcelas). O undo desfaz exatamente esse delta, sobre o estado atual.
-// saldoDevedorAbatido é null quando a categoria não tem saldoDevedor numérico (nada a desfazer ali).
-function _aplicarPagamentoPassivoMedido(cat, valorPago) {
+function _aplicarPagamentoPassivoMedido(cat, valorPago, opcoes) {
     const sdNum = c => (typeof c.saldoDevedor === 'number' && !isNaN(c.saldoDevedor)) ? c.saldoDevedor : null;
     const sdAntes = sdNum(cat);
     const ppAntes = Number(cat.parcelasPagas) || 0;
-    const info = _aplicarPagamentoPassivo(cat, valorPago);
+    const info = _aplicarPagamentoPassivo(cat, valorPago, opcoes);
     const sdDepois = sdNum(cat);
     return {
         info: info,
@@ -14010,6 +14336,66 @@ function _aplicarPagamentoPassivoMedido(cat, valorPago) {
             parcelasAvancadas: (Number(cat.parcelasPagas) || 0) - ppAntes
         }
     };
+}
+
+function _pagoDaObrigacaoNoMes(cat, orc, mesRef) {
+    const mesAlvo = mesRef || _mesAtualYYYYMM();
+    let pago = 0;
+    ((orc && orc.historicoRegistros) || []).forEach(r => {
+        if (!r || r.anulado || !r.data) return;
+        if (['pagamento_divida', 'aporte_reserva', 'gasto_direto', 'gasto_cartao'].indexOf(r.tipo) < 0) return;
+        if (r.categoriaId !== cat.id) return;
+        const mesReg = r.mesReferencia || _isoLocalDe(r.data).slice(0, 7);
+        if (mesReg === mesAlvo) pago += Number(_valorEfetivoRegistro(r)) || 0;
+    });
+    return pago;
+}
+
+function _obrigacaoQuitadaNoMes(cat, orc, mesRef) {
+    if (!cat || !orc) return false;
+    const mesAlvo = mesRef || _mesAtualYYYYMM();
+    if (cat.pagamentoConfirmadoMes && cat.pagamentoConfirmadoMes === mesAlvo) return true;
+    const parcela = _valorCategoriaNoMes(orc, cat, mesAlvo);
+    let pago = 0;
+    let temQuitacao = false;
+    (orc.historicoRegistros || []).forEach(r => {
+        if (!r || r.anulado || !r.data) return;
+        if (['pagamento_divida', 'aporte_reserva', 'gasto_direto', 'gasto_cartao'].indexOf(r.tipo) < 0) return;
+        if (r.categoriaId !== cat.id) return;
+        const mesReg = r.mesReferencia || _isoLocalDe(r.data).slice(0, 7);
+        if (mesReg === mesAlvo) {
+            pago += Number(_valorEfetivoRegistro(r)) || 0;
+            if (r.quitaBoleto && (!r.quitaBoletoMes || r.quitaBoletoMes === mesAlvo)) temQuitacao = true;
+        }
+    });
+    if (temQuitacao) return true;
+    return parcela > 0 ? pago >= parcela - 0.5 : pago > 0;
+}
+
+function _valorEfetivoFuturoNoMes(cat, orc, mesRef) {
+    const mesAlvo = mesRef || _mesAtualYYYYMM();
+    const orcado = _valorCategoriaNoMes(orc, cat, mesAlvo);
+    if (!cat || !orc) return orcado;
+    if (!_ehBoleto(cat)) return orcado;
+    const pago = _pagoDaObrigacaoNoMes(cat, orc, mesAlvo);
+    const temQuitacao = (orc.historicoRegistros || []).some(r => {
+        if (!r || r.anulado || !r.data) return false;
+        if (['pagamento_divida', 'aporte_reserva', 'gasto_direto', 'gasto_cartao'].indexOf(r.tipo) < 0) return false;
+        if (r.categoriaId !== cat.id) return false;
+        const mesReg = r.mesReferencia || _isoLocalDe(r.data).slice(0, 7);
+        return mesReg === mesAlvo && !!r.quitaBoleto;
+    });
+    if (temQuitacao && pago > 0) return pago;
+    return orcado;
+}
+
+function calcularLimiteFuturoSemana(semana) {
+    const categorias = categoriasFuturoNaSemana(semana);
+    return categorias.reduce((s, c) => {
+        const ocs = _ocorrenciasVencimento(c, semana.inicio, semana.fim);
+        const mesOc = ocs.length > 0 ? ocs[0].slice(0, 7) : (semana.inicio || _mesAtualYYYYMM()).slice(0, 7);
+        return s + _valorEfetivoFuturoNoMes(c, state.orcamento, mesOc);
+    }, 0);
 }
 
 function pagarParcela(categoriaId) {
@@ -14084,8 +14470,9 @@ function pagarParcela(categoriaId) {
         if (!prosseguir) return;
     }
 
-    // Confirma direto (N1/N2 ou sem custódias)
-    confirmarPagamentoParcela();
+    // Confirma (via pergunta parcial/quita quando o valor difere do orçado)
+    registroTemporario.data = new Date().toISOString();
+    _prepararPerguntaQuitacaoOuConfirmar(() => confirmarPagamentoParcela());
 }
 
 function confirmarPagamentoParcela() {
@@ -14102,8 +14489,8 @@ function confirmarPagamentoParcela() {
         return;
     }
 
-    let mesReferencia = null;
-    if (cat.tipo === 'conta') {
+    let mesReferencia = registroTemporario.mesReferencia || null;
+    if (cat.tipo === 'conta' && !mesReferencia && typeof registroTemporario.quitaBoleto !== 'boolean') {
         const jaPagoNoMes = _temRegistroPagoNoMes(cat, state.orcamento);
         if (jaPagoNoMes) {
             const agora = new Date();
@@ -14119,8 +14506,16 @@ function confirmarPagamentoParcela() {
         }
     }
 
-    // 2.5: abate saldo; avança parcela só se cobriu ≥ 1 parcela
-    const _pagMedido = _aplicarPagamentoPassivoMedido(cat, valorPago);
+    // Respeita mesReferencia / quitaBoleto já definidos no fluxo conversacional
+    if (registroTemporario.mesReferencia) mesReferencia = registroTemporario.mesReferencia;
+    if (typeof registroTemporario.quitaBoleto === 'boolean' && registroTemporario.quitaBoleto && registroTemporario.quitaBoletoMes) {
+        // já decidido
+    } else if (typeof registroTemporario.quitaBoleto !== 'boolean' && cat.tipo === 'conta') {
+        // mantém o adiantamento clássico acima
+    }
+
+    // 2.5: abate saldo; avança parcela só se cobriu ≥ 1 parcela (ou se quitou o boleto do mês)
+    const _pagMedido = _aplicarPagamentoPassivoMedido(cat, valorPago, { quitaBoleto: !!registroTemporario.quitaBoleto });
     const _pagInfo = _pagMedido.info;
 
     if (typeof recalcularTotalFuturo === 'function') {
@@ -14150,6 +14545,10 @@ function confirmarPagamentoParcela() {
     }
 
     if (!state.orcamento.historicoRegistros) state.orcamento.historicoRegistros = [];
+    const _quitaB = !!registroTemporario.quitaBoleto;
+    const _quitaMes = _quitaB
+        ? (registroTemporario.quitaBoletoMes || mesReferencia || _mesAtualYYYYMM())
+        : null;
     state.orcamento.historicoRegistros.push({
         id: 'reg_' + Date.now(),
         data: new Date().toISOString(),
@@ -14163,8 +14562,11 @@ function confirmarPagamentoParcela() {
         cartaoId: null,
         saldoAtualizado: !!registroTemporario.custodiaId,
         mesReferencia: mesReferencia, // <-- TAG AQUI
+        quitaBoleto: _quitaB,
+        quitaBoletoMes: _quitaMes,
         _efeitoPassivo: _pagMedido.efeito // BUG-3: o undo desfaz exatamente isto
     });
+    try { sincronizarLimitesSemanaAtual(); } catch (_) {}
 
     if (typeof _tickOnboardingAposRegistro === "function") _tickOnboardingAposRegistro();
     if (pendenteRegistroFuturo && pendenteRegistroFuturo.origemFolga) {
@@ -14593,6 +14995,7 @@ function salvarCategoriaFuturo() {
         if (confirmou) pagamentoConfirmadoMes = mesAtual;
     }
 
+    _prepararEdicaoPlanoCorrente(state.orcamento);
     if (categoriaEditandoId) {
         const cat = (state.orcamento.categorias || []).find(c => c.id === categoriaEditandoId);
         if (!cat) {
@@ -14639,6 +15042,7 @@ function salvarCategoriaFuturo() {
         custodiaReservaFuturoSelecionada = null;
         
         recalcularTotalFuturo();
+        _registrarSnapshotMesCorrente(state.orcamento);
         salvarEstado();
         renderizarDetalheFuturo();
         return;
@@ -14679,6 +15083,7 @@ function salvarCategoriaFuturo() {
     tipoCategoriaSelecionado = null;
     parcelamentoSelecionado = null;
     tipoCreditoSelecionado = null;
+    _registrarSnapshotMesCorrente(state.orcamento);
     salvarEstado();
     renderizarDetalheFuturo();
 }
@@ -17772,37 +18177,6 @@ function _avisoReservaComDividaCara(orc, valorAporte) {
         'pagar a dívida cara primeiro. Quem decide é você.\n\nGuardar mesmo assim?';
 }
 
-/** Obrigação (dívida com vencimento): só quita no mês com o valor da parcela (ou "já paguei"). */
-function _obrigacaoQuitadaNoMes(cat, orc) {
-    if (!cat || !orc) return false;
-    const mesAtual = _mesAtualYYYYMM();
-    if (cat.pagamentoConfirmadoMes && cat.pagamentoConfirmadoMes === mesAtual) return true;
-    const parcela = Number(cat.valor) || 0;
-    let pago = 0;
-    (orc.historicoRegistros || []).forEach(r => {
-        if (!r || r.anulado || !r.data) return;
-        if (['pagamento_divida', 'gasto_direto', 'gasto_cartao'].indexOf(r.tipo) < 0) return;
-        if (r.categoriaId !== cat.id) return;
-        const refAtual = r.mesReferencia ? r.mesReferencia === mesAtual : _pertenceMesAtual(r.data);
-        if (refAtual) pago += Number(r.valor) || 0;
-    });
-    return parcela > 0 ? pago >= parcela - 0.5 : pago > 0;
-}
-/** Quanto já foi pago da obrigação neste mês (parcial conta). */
-function _pagoDaObrigacaoNoMes(cat, orc) {
-    const mesAtual = _mesAtualYYYYMM();
-    let pago = 0;
-    ((orc && orc.historicoRegistros) || []).forEach(r => {
-        if (!r || r.anulado || !r.data) return;
-        if (['pagamento_divida', 'gasto_direto', 'gasto_cartao'].indexOf(r.tipo) < 0) return;
-        if (r.categoriaId !== cat.id) return;
-        const refAtual = r.mesReferencia ? r.mesReferencia === mesAtual : _pertenceMesAtual(r.data);
-        if (refAtual) pago += Number(r.valor) || 0;
-    });
-    return pago;
-}
-
-
 /**
  * Dívidas do Futuro com vencimento real já passado e não quitadas no mês.
  * Atravessa o gate "conta paga no mês" e devolve a lista pronta para:
@@ -18255,7 +18629,8 @@ function escolherCustodia(custodiaId) {
         state.orcamento.custodiaPadrao = custodiaId;
         salvarEstado();
         try { dialogoPushUsuario(custodia.nome); } catch (_) {}
-        confirmarPagamentoParcela();
+        registroTemporario.data = new Date().toISOString();
+        _prepararPerguntaQuitacaoOuConfirmar(() => confirmarPagamentoParcela());
         return;
     }
 
@@ -18308,7 +18683,8 @@ function pularCustodia() {
     if (registroTemporario && registroTemporario.origem === 'parcela') {
         registroTemporario.custodiaId = null;
         try { dialogoPushUsuario('Não sei / Outro'); } catch (_) {}
-        confirmarPagamentoParcela();
+        registroTemporario.data = new Date().toISOString();
+        _prepararPerguntaQuitacaoOuConfirmar(() => confirmarPagamentoParcela());
         return;
     }
     registroTemporario.custodiaId = null;
@@ -18825,7 +19201,7 @@ function registroCartaoConfirmarParcelado() {
 /** Se regra do cartão é "perguntar" no dia de fechamento, pergunta; senão confirma */
 function _registroCartaoResolverCicloEConfirmar() {
     const cartao = (state.orcamento.custodias || []).find(c => c.id === registroTemporario.cartaoId);
-    if (!cartao) { confirmarRegistroCartao(); return; }
+    if (!cartao) { _prepararPerguntaQuitacaoOuConfirmar(() => confirmarRegistroCartao()); return; }
     const dataISO = registroTemporario.data || new Date().toISOString();
     const ciclo = _resolverCicloFaturaCartao(cartao, dataISO);
     if (ciclo.alvo === 'perguntar') {
@@ -18842,13 +19218,13 @@ function _registroCartaoResolverCicloEConfirmar() {
         return;
     }
     registroTemporario.respostaCiclo = ciclo.alvo;
-    confirmarRegistroCartao();
+    _prepararPerguntaQuitacaoOuConfirmar(() => confirmarRegistroCartao());
 }
 
 function registroCartaoRespostaCiclo(alvo) {
     dialogoPushUsuario(alvo === 'proxima' ? 'Próxima fatura' : 'Fatura atual');
     registroTemporario.respostaCiclo = alvo;
-    confirmarRegistroCartao();
+    _prepararPerguntaQuitacaoOuConfirmar(() => confirmarRegistroCartao());
 }
 
 function confirmarRegistroCartao() {
@@ -18867,10 +19243,10 @@ function confirmarRegistroCartao() {
     const nParcelas = Number(registroTemporario.parcelasTotais) || 1;
     const isParcelado = nParcelas >= 2;
 
-    let mesReferencia = null;
+    let mesReferencia = registroTemporario.mesReferencia || null;
     if (registroTemporario.categoriaId) {
         const cat = (state.orcamento.categorias || []).find(c => c.id === registroTemporario.categoriaId);
-        if (cat && cat.tipo === 'conta') {
+        if (cat && cat.tipo === 'conta' && !mesReferencia && typeof registroTemporario.quitaBoleto !== 'boolean') {
             const jaPagoNoMes = _temRegistroPagoNoMes(cat, state.orcamento);
             if (jaPagoNoMes) {
                 const dataRef = new Date(dataISO);
@@ -18930,10 +19306,14 @@ function confirmarRegistroCartao() {
         data: dataISO,
         dataCompra: dataCompra,
         origem: 'manual',
-        mesReferencia: mesReferencia,
+        mesReferencia: mesReferencia || registroTemporario.mesReferencia || null,
         numeroParcela: numeroParcela,
         compromissoId: compromissoId,
-        faturaId: fatura ? fatura.faturaId : null
+        faturaId: fatura ? fatura.faturaId : null,
+        quitaBoleto: !!registroTemporario.quitaBoleto,
+        quitaBoletoMes: registroTemporario.quitaBoleto
+            ? (registroTemporario.quitaBoletoMes || mesReferencia || registroTemporario.mesReferencia || null)
+            : null
     });
     if (!registro) {
         alert('Não foi possível registrar a compra no cartão.');
@@ -18977,6 +19357,17 @@ function confirmarRegistroCartao() {
         falaCartao += ' Anotado como adiantamento para ' + _rotuloMesAno(mesReferencia) + '.';
     }
 
+        if (registro.quitaBoleto) {
+        const catQ = registroTemporario.categoriaId
+            ? (state.orcamento.categorias || []).find(c => c.id === registroTemporario.categoriaId)
+            : null;
+        const orcadoQ = catQ ? (Number(catQ.valor) || 0) : 0;
+        if (orcadoQ > 0 && Math.abs(valorEmitir - orcadoQ) > 0.005) {
+            falaCartao += ' Boleto quitado no mês (diferença registrada no Orçado × Realizado).';
+        } else {
+            falaCartao += ' Boleto quitado no mês.';
+        }
+    }
     dialogoPushPersonagem('torres', falaCartao);
     renderizarOrcamentoInicio();
     if (!_fimRegistroComEstouro(registro)) {
@@ -19227,13 +19618,20 @@ function _planoVivo(orc, mes) {
     return plano;
 }
 
-function _gravarPlanoDoMes(orc) {
+function _gravarPlanoDoMes(orc, semana) {
     try {
         if (!orc) return false;
+        _congelarMesesAnteriores(orc);
         if (!orc.planoMeses || typeof orc.planoMeses !== 'object') orc.planoMeses = {};
-        const plano = _planoVivo(orc);
-        plano.gravadoEm = new Date().toISOString();
-        orc.planoMeses[_mesAtualYYYYMM()] = plano;
+        const mesAtual = _mesAtualYYYYMM();
+        const mesAlvo = (semana && semana.inicio && String(semana.inicio).slice(0, 7) < mesAtual)
+            ? String(semana.inicio).slice(0, 7)
+            : mesAtual;
+        if (mesAlvo === mesAtual || !orc.planoMeses[mesAlvo]) {
+            const plano = _planoVivo(orc, mesAlvo);
+            plano.gravadoEm = new Date().toISOString();
+            orc.planoMeses[mesAlvo] = plano;
+        }
         const chaves = Object.keys(orc.planoMeses).sort();
         while (chaves.length > PLANO_MESES_MAX) delete orc.planoMeses[chaves.shift()];
         return true;
@@ -19495,25 +19893,20 @@ function categoriasFuturoNaSemana(semana) {
     });
 }
 
-function calcularLimiteFuturoSemana(semana) {
-    const categorias = categoriasFuturoNaSemana(semana);
-    return categorias.reduce((s, c) => s + (c.valor || 0), 0);
-}
-// QR CODE — geração local
-
-	function montarResumoParaQR() {
+function montarResumoParaQR() {
     const orc = state.orcamento;
     const semana = orc && orc.semanaAtual;
-    if (!semana) return null;
+    if (!orc || !semana) return null;
 
+    const ini = new Date(semana.inicio + 'T00:00:00');
+    const fim = new Date(semana.fim + 'T23:59:59');
     const pertenceSemana = (isoStr) => {
+        if (!isoStr) return false;
         const d = new Date(isoStr);
-        const ini = new Date(semana.inicio + 'T00:00:00');
-        const fim = new Date(semana.fim + 'T23:59:59');
-        return d >= ini && d <= fim;
+        return !isNaN(d.getTime()) && d >= ini && d <= fim;
     };
 
-    const registros = (orc.historicoRegistros || []).filter(r => pertenceSemana(r.data));
+    const registros = (orc.historicoRegistros || []).filter(r => !r.anulado && pertenceSemana(r.data));
 
     const totalGasto = (semana.base?.gasto || 0)
                      + (semana.vida?.gasto || 0)
@@ -22499,7 +22892,11 @@ function emitirGastoCartao(params) {
         numeroParcela: params.numeroParcela != null ? params.numeroParcela : null,
         origem: origem,
         saldoAtualizado: false,
-        mesReferencia: params.mesReferencia || null
+        mesReferencia: params.mesReferencia || null,
+        quitaBoleto: !!params.quitaBoleto,
+        quitaBoletoMes: params.quitaBoleto
+            ? (params.quitaBoletoMes || params.mesReferencia || (dataISO && String(dataISO).slice(0, 7)) || null)
+            : null
     };
     state.orcamento.historicoRegistros.push(registro);
 
@@ -24270,7 +24667,15 @@ function _planoGravar(orc, k, mes, alteracoes, agoraISO) {
         limpas.push({ tipo: a.tipo, acao: a.acao, refId: a.refId || null, nome: String(a.nome || (a.campos && a.campos.nome) || ''), campos: a.acao === 'encerrar' ? {} : JSON.parse(JSON.stringify(a.campos)) });
     }
     if (!limpas.length) return { ok: false, erro: 'Nada para gravar.' };
-    orc.planoPlanejado = { mes: String(mes), origemCenario: k || null, criadoEm: agoraISO || new Date().toISOString(), aplicadoEm: null, descartadoEm: null, alteracoes: limpas };
+    orc.planoPlanejado = {
+        mes: String(mes),
+        origemCenario: k || null,
+        criadoEm: agoraISO || new Date().toISOString(),
+        aplicadoEm: null,
+        descartadoEm: null,
+        baseSnapshot: _planoCapturarBaseSnapshot(orc),
+        alteracoes: limpas
+    };
     return { ok: true, plano: orc.planoPlanejado };
 }
 
@@ -24297,6 +24702,51 @@ function _planoAplicar(orc, agoraISO) {
     if (!orc.rendaDetalhe) orc.rendaDetalhe = { fontes: [] };
     if (!orc.rendaDetalhe.fontes) orc.rendaDetalhe.fontes = [];
     const usados = new Set();
+
+    // Opção A: se há baseSnapshot, linhas não alteradas no cenário mantêm os valores congelados do plano gravado
+    if (p.baseSnapshot && typeof p.baseSnapshot === 'object') {
+        const ehProjecao = agoraISO === 'projecao';
+        const snapSaidas = Array.isArray(p.baseSnapshot.saidas) ? p.baseSnapshot.saidas : [];
+        const snapEntradas = Array.isArray(p.baseSnapshot.entradas) ? p.baseSnapshot.entradas : [];
+        const idsSnapSaida = new Set(snapSaidas.map(x => x.id));
+        const idsSnapEnt = new Set(snapEntradas.map(x => x.id));
+
+        snapSaidas.forEach(s => {
+            const cat = orc.categorias.find(x => x && x.id === s.id);
+            if (cat) {
+                cat.nome = s.nome;
+                cat.valor = Number(s.valor) || 0;
+                if (s.tipo) cat.tipo = s.tipo;
+                if (s.vencimento !== undefined) cat.vencimento = s.vencimento;
+                if (s.caixa) cat.caixa = s.caixa;
+            } else if (ehProjecao) {
+                orc.categorias.push(JSON.parse(JSON.stringify(s)));
+            }
+        });
+        snapEntradas.forEach(e => {
+            const f = orc.rendaDetalhe.fontes.find(x => x && x.id === e.id);
+            if (f) {
+                f.nome = e.nome;
+                f.valor = Number(e.valor) || 0;
+                if (e.frequencia) f.frequencia = e.frequencia;
+                if (e.diaRecebimento !== undefined) f.diaRecebimento = e.diaRecebimento;
+            } else if (ehProjecao) {
+                orc.rendaDetalhe.fontes.push(JSON.parse(JSON.stringify(e)));
+            }
+        });
+
+        // Linhas adicionadas no mês corrente DEPOIS do plano gravado não entram na projeção do plano
+        orc.categorias = orc.categorias.filter(c => {
+            if (!c || idsSnapSaida.has(c.id)) return true;
+            if (!ehProjecao && c.caixa === 'futuro' && Number(c.saldoDevedor) > 0) {
+                c.valor = 0;
+                return true;
+            }
+            return false;
+        });
+        orc.rendaDetalhe.fontes = orc.rendaDetalhe.fontes.filter(f => f && idsSnapEnt.has(f.id));
+    }
+
     p.alteracoes.forEach(a => {
         const c = a.campos || {};
         if (a.tipo === 'saida') {
@@ -24819,11 +25269,40 @@ function renderizarAvisoPlanoMes() {
         <button type="button" class="btn-option" style="justify-content:center;border-color:var(--primary);color:var(--primary);font-size:0.9rem;margin-top:8px;" onclick="_planoAbrirConfirmacao()">Revisar e aplicar</button></div>`;
 }
 
+function _planoListarDiferencasNaVirada(orc, p) {
+    const textos = (p.alteracoes || []).map(a => _planoDescreverAlteracao(a, orc));
+    if (!p.baseSnapshot) return textos;
+    const fmt = formatarMoeda;
+    const altsSaida = new Set((p.alteracoes || []).filter(a => a.tipo === 'saida').map(a => a.refId));
+    const altsEnt = new Set((p.alteracoes || []).filter(a => a.tipo === 'entrada').map(a => a.refId));
+    const idsSnapSaida = new Set((p.baseSnapshot.saidas || []).map(s => s.id));
+
+    (p.baseSnapshot.saidas || []).forEach(s => {
+        if (altsSaida.has(s.id)) return;
+        const atual = (orc.categorias || []).find(c => c.id === s.id);
+        if (atual && Math.abs((Number(atual.valor) || 0) - (Number(s.valor) || 0)) > 0.005) {
+            textos.push(s.nome + ': ' + fmt(atual.valor) + ' → ' + fmt(s.valor) + ' (mantido do plano gravado)');
+        }
+    });
+    (p.baseSnapshot.entradas || []).forEach(e => {
+        if (altsEnt.has(e.id)) return;
+        const atual = ((orc.rendaDetalhe && orc.rendaDetalhe.fontes) || []).find(f => f.id === e.id);
+        if (atual && Math.abs((Number(atual.valor) || 0) - (Number(e.valor) || 0)) > 0.005) {
+            textos.push(e.nome + ': ' + fmt(atual.valor) + ' → ' + fmt(e.valor) + ' (mantido do plano gravado)');
+        }
+    });
+    (orc.categorias || []).forEach(c => {
+        if (!c || idsSnapSaida.has(c.id) || !(Number(c.valor) > 0)) return;
+        textos.push('Encerrar: ' + c.nome + ' (' + fmt(c.valor) + ' — criada depois do plano gravado)');
+    });
+    return textos;
+}
+
 function _planoAbrirConfirmacao() {
     const orc = state.orcamento;
     const p = _planoPendente(orc, _mesAtualYYYYMM());
     if (!p) return;
-    const itens = p.alteracoes.map(a => `<li style="margin-bottom:6px;">${_escHtmlObs(_planoDescreverAlteracao(a, orc))}</li>`).join('');
+    const itens = _planoListarDiferencasNaVirada(orc, p).map(t => `<li style="margin-bottom:6px;">${_escHtmlObs(t)}</li>`).join('');
     _planoAbrirModal(`<div class="home-section-title" style="margin-bottom:6px;">Aplicar o plano de ${_planoMesRotulo(p.mes)}?</div>
         <ul style="font-size:0.9rem;line-height:1.45;padding-left:18px;margin:0 0 12px;">${itens}</ul>
         <div style="font-size:0.82rem;color:var(--secondary);margin-bottom:12px;line-height:1.45;">Ao aplicar, o orçamento passa a ter estes valores daqui para frente. Os meses anteriores não mudam. Antes de aplicar, vale guardar um backup.</div>
@@ -26780,7 +27259,7 @@ function _aplicarEfeitosRegistro(r) {
         if (r.categoriaId) {
             const cat = (state.orcamento.categorias || []).find(c => c.id === r.categoriaId);
             if (cat) {
-                r._efeitoPassivo = _aplicarPagamentoPassivoMedido(cat, Number(r.valor) || 0).efeito;
+                r._efeitoPassivo = _aplicarPagamentoPassivoMedido(cat, Number(r.valor) || 0, { quitaBoleto: !!r.quitaBoleto }).efeito;
             }
         }
         if (r.custodiaDestinoId) {
@@ -26880,8 +27359,46 @@ function _atualizarTelasAposRegistro() {
 }
 
 let registroEditandoId = null;
-
 let mesReferenciaEditandoTemp = null;
+let quitaBoletoEditandoTemp = null;
+let _quitacaoChipTocadoNoEdit = false;
+
+function _registroEhDeBoleto(r) {
+    if (!r || !r.categoriaId || !state.orcamento) return null;
+    if (['gasto_direto', 'gasto_cartao', 'pagamento_divida', 'aporte_reserva'].indexOf(r.tipo) < 0) return null;
+    const cat = (state.orcamento.categorias || []).find(c => c.id === r.categoriaId);
+    return (cat && _ehBoleto(cat)) ? cat : null;
+}
+
+function atualizarChipsQuitacaoEdit(r) {
+    const bloco = document.getElementById('editar-registro-bloco-quitacao');
+    const cont = document.getElementById('chips-quitacao-edit');
+    if (!bloco || !cont) return;
+    const cat = _registroEhDeBoleto(r);
+    if (!cat || (typeof _registroEmPeriodoFechado === 'function' && _registroEmPeriodoFechado(r))) {
+        bloco.style.display = 'none';
+        cont.innerHTML = '';
+        return;
+    }
+    bloco.style.display = 'block';
+    cont.innerHTML = `
+        <div class="chip ${quitaBoletoEditandoTemp === true ? 'selecionado' : ''}" onclick="selecionarQuitacaoEdit(true)">
+            ✅ Quita o boleto do mês
+        </div>
+        <div class="chip ${quitaBoletoEditandoTemp === false ? 'selecionado' : ''}" onclick="selecionarQuitacaoEdit(false)">
+            🌓 Pagamento parcial
+        </div>
+    `;
+}
+
+function selecionarQuitacaoEdit(quita) {
+    quitaBoletoEditandoTemp = !!quita;
+    _quitacaoChipTocadoNoEdit = true;
+    const lista = (state.orcamento && state.orcamento.historicoRegistros) || [];
+    const r = lista.find(x => x.id === registroEditandoId);
+    if (r) atualizarChipsQuitacaoEdit(r);
+}
+
 
 function atualizarChipsCompetencia(dataStr) {
     const container = document.getElementById('chips-mes-referencia');
@@ -26933,6 +27450,9 @@ function editarRegistro(id) {
     registroEditandoId = id;
     
     mesReferenciaEditandoTemp = r.mesReferencia || null;
+    const _catBoletoEdit = _registroEhDeBoleto(r);
+    quitaBoletoEditandoTemp = _catBoletoEdit ? !!r.quitaBoleto : null;
+    _quitacaoChipTocadoNoEdit = false;
 
     const isReceb = r.tipo === 'recebimento';
     const nome = r.categoria || (isReceb ? 'Recebimento' : 'Gasto');
@@ -26961,7 +27481,10 @@ function editarRegistro(id) {
         minD.setFullYear(minD.getFullYear() - 2);
         inputData.max = max;
         inputData.min = _chaveDataLocal(minD);
-        atualizarChipsCompetencia(inputData.value)
+        atualizarChipsCompetencia(inputData.value);
+        atualizarChipsQuitacaoEdit(r);
+    } else {
+        atualizarChipsQuitacaoEdit(r);
     }
 
     // Se o modal de lista ainda não está aberto (ex.: veio do formulário de categoria), abre
@@ -27130,23 +27653,56 @@ function salvarEdicaoRegistro() {
     }
 
 // FLUXO NORMAL: Semana Aberta
+    const valorAntesEdit = Number(r.valor) || 0;
+    const catBoletoEdit = _registroEhDeBoleto(r);
+    let novaQuitacao = r.quitaBoleto;
+    let novoQuitaMes = r.quitaBoletoMes || null;
+
+    const dataAnoMes = novaData.split('T')[0].substring(0, 7);
+    const mesCompetenciaFinal = (mesReferenciaEditandoTemp && mesReferenciaEditandoTemp !== dataAnoMes)
+        ? mesReferenciaEditandoTemp
+        : dataAnoMes;
+
+    if (catBoletoEdit) {
+        if (_quitacaoChipTocadoNoEdit && typeof quitaBoletoEditandoTemp === 'boolean') {
+            novaQuitacao = quitaBoletoEditandoTemp;
+        } else if (Math.abs(novoValor - valorAntesEdit) >= 0.005) {
+            const orcadoMes = _valorCategoriaNoMes(state.orcamento, catBoletoEdit, mesCompetenciaFinal);
+            if (orcadoMes > 0 && Math.abs(novoValor - orcadoMes) <= 0.005) {
+                novaQuitacao = true;
+            } else {
+                novaQuitacao = (typeof quitaBoletoEditandoTemp === 'boolean') ? quitaBoletoEditandoTemp : !!r.quitaBoleto;
+            }
+        }
+        novoQuitaMes = novaQuitacao ? mesCompetenciaFinal : null;
+    }
+
     _desfazerEfeitosRegistro(r);
     r.valor = novoValor;
     r.data = novaData;
     if (r.tipo === 'gasto_cartao') r.dataCompra = novaData;
-    
-    // Grava a TAG de competência.
-    const dataAnoMes = novaData.split('T')[0].substring(0, 7);
+
     if (mesReferenciaEditandoTemp && mesReferenciaEditandoTemp !== dataAnoMes) {
         r.mesReferencia = mesReferenciaEditandoTemp;
     } else {
         r.mesReferencia = null;
     }
 
+    if (catBoletoEdit) {
+        r.quitaBoleto = !!novaQuitacao;
+        r.quitaBoletoMes = novoQuitaMes;
+    }
+
     _aplicarEfeitosRegistro(r);
+    if (r.tipo === 'pagamento_divida' || r.tipo === 'aporte_reserva') {
+        if (typeof recalcularTotalFuturo === 'function') recalcularTotalFuturo({ somenteTotal: true });
+    }
+    if (typeof sincronizarLimitesSemanaAtual === 'function') sincronizarLimitesSemanaAtual();
     salvarEstado();
-    
+
     mesReferenciaEditandoTemp = null;
+    quitaBoletoEditandoTemp = null;
+    _quitacaoChipTocadoNoEdit = false;
     registroEditandoId = null;
     document.getElementById('lista-registros-passo-editar').style.display = 'none';
     document.getElementById('lista-registros-passo-lista').style.display = 'block';
@@ -27528,7 +28084,7 @@ function enviarFeedback() {
     params.append('Origem', 'Leve');
     params.append('Categoria', feedbackTemp.categoria);
     params.append('Mensagem', feedbackTemp.mensagem);
-    params.append('Nivel', '[' + p.id + '] [' + PESQUISA_BETA_CAMPANHA + '] ' + p.pergunta);
+    params.append('Nivel', String(feedbackTemp.nivelOrigem || 1));
     params.append('Tela', feedbackTemp.telaOrigem || '');
     params.append('Versao', FEEDBACK_VERSAO);
 
@@ -27573,11 +28129,6 @@ function irParaSucessoFeedback() {
 // =============================================================================
 function _chavePesquisaCampanha(id) {
     return PESQUISA_BETA_CAMPANHA + ':' + id;
-}
-
-function _pesquisaJaTratada(id) {
-    const pb = _garantirPesquisaBetaState();
-    return !!(pb.respondidas[_chavePesquisaCampanha(id)] || pb.dispensadas[_chavePesquisaCampanha(id)]);
 }
 
 //================== chave pesquisa ===============
@@ -28272,41 +28823,6 @@ function n4SalvarJustificativa() {
     if (typeof mostrarToast === 'function') mostrarToast('Justificativa salva no aparelho.');
 }
 
-function n4EscolherProposta(propostaId) {
-    const el = document.getElementById('n4-justificativa');
-    const just = el ? String(el.value || '').trim() : '';
-    const c = _n4CasoPorId(n4CasoId);
-    if (!c) return;
-    c.justificativa = just;
-    const r = n4TornarCompromisso(n4CasoId, propostaId);
-    if (!r.ok) {
-        n4CasoMsg = r.erro || 'Não foi possível registrar o compromisso.';
-        renderizarTelaN4Caso();
-        return;
-    }
-    n4CasoMsg = '';
-    if (typeof mostrarToast === 'function') {
-        mostrarToast('Compromisso registrado como simulação a partir de ' + _planoMesRotulo(r.mesInicio) + '. Na virada você confirma.');
-    }
-    renderizarTelaN4Caso();
-}
-
-function n4EscolherNenhuma() {
-    const el = document.getElementById('n4-justificativa');
-    const just = el ? String(el.value || '').trim() : '';
-    n4RegistrarDecisao('nenhuma', just);
-    if (typeof mostrarToast === 'function') mostrarToast('Decisão registrada: não fechar acordo agora.');
-    renderizarTelaN4Caso();
-}
-
-function n4EscolherAdiar() {
-    const el = document.getElementById('n4-justificativa');
-    const just = el ? String(el.value || '').trim() : '';
-    n4RegistrarDecisao('adiar', just);
-    if (typeof mostrarToast === 'function') mostrarToast('Decisão adiada. Você pode voltar quando quiser.');
-    renderizarTelaN4Caso();
-}
-
 /**
  * Ficha de boa-fé em texto puro (renda, essenciais, piso, proposta).
  * Gerada só sob demanda. Não calcula prescrição nem dá conselho jurídico.
@@ -28604,7 +29120,13 @@ function projetarHorizonte(orc, opcoes) {
                 : (cen[chave] || cenProps[chave] || []);
             const novosAntes = new Set(clone.categorias.map(c => c.id));
             if (base.length) {
-                clone.planoPlanejado = { mes, alteracoes: JSON.parse(JSON.stringify(base)), aplicadoEm: null, descartadoEm: null };
+                clone.planoPlanejado = {
+                    mes,
+                    baseSnapshot: (chave === 'atual' && plano && plano.baseSnapshot) ? plano.baseSnapshot : null,
+                    alteracoes: JSON.parse(JSON.stringify(base)),
+                    aplicadoEm: null,
+                    descartadoEm: null
+                };
                 _planoAplicar(clone, 'projecao');
                 delete clone.planoPlanejado;
             }
@@ -29989,6 +30511,121 @@ function _mapaDispararSatelite(lente, satId) {
             renderizarOrcamentoInicio(); goToScreen('screen-orcamento-inicio');
     }
 }
+
+function _testarIncidentesBoletoEEdicao() {
+    const origState = JSON.stringify(state);
+    const assert = (cond, msg) => { if (!cond) throw new Error('FALHA: ' + msg); };
+    const mesAtual = _mesAtualYYYYMM();
+    const mesPassado = _ocDeslocarMes(mesAtual, -1);
+    const mesProx = _ocDeslocarMes(mesAtual, 1);
+    const hoje = new Date();
+    const diaHoje = hoje.getDate();
+
+    try {
+        const iniSem = _chaveDataLocal(hoje);
+        const fimSem = _addDiasIso(iniSem, 6);
+        state = {
+            orcamento: {
+                nivel: 3,
+                base: { rendaBase: 3000, fortalezaTotal: 200 },
+                vida: { total: 100 },
+                futuro: { total: 300 },
+                rendaDetalhe: { fontes: [{ id: 'f1', nome: 'Salário', valor: 3000, frequencia: 'mensal', diaRecebimento: 5 }] },
+                categorias: [
+                    { id: 'c_base', nome: 'Luz', valor: 200, tipo: 'conta', vencimento: diaHoje, caixa: 'base' },
+                    { id: 'c_vida', nome: 'Academia', valor: 100, tipo: 'conta', vencimento: diaHoje, caixa: 'vida' },
+                    { id: 'c_fut', nome: 'Acordo', valor: 300, tipo: 'conta', subtipo: 'divida', vencimento: diaHoje, caixa: 'futuro', parcelasTotais: 10, parcelasPagas: 0, saldoDevedor: 3000 }
+                ],
+                custodias: [{ id: 'cc1', nome: 'Banco', tipo: 'conta_corrente', finalidade: 'operacional', saldoAtual: 2000 }],
+                semanaAtual: {
+                    inicio: iniSem, fim: fimSem,
+                    rendaEstimada: 700, rendaReal: 3000, saldoAnterior: 0,
+                    base: { limite: 200, capacidade: 200, gasto: 0, carrego: 0, sobraAnterior: 0, sobraAnteriorBase: 0 },
+                    vida: { limite: 100, capacidade: 100, gasto: 0, carrego: 0, sobraAnterior: 0, sobraAnteriorBase: 0 },
+                    futuro: { limite: 300, capacidade: 300, gasto: 0, carrego: 0, sobraAnterior: 0 },
+                    carregoCategorias: {}, fechada: false
+                },
+                historicoRegistros: [],
+                resumos: [],
+                planoMeses: {}
+            }
+        };
+
+        state.orcamento.historicoRegistros.push({
+            id: 'r1', data: iniSem + 'T12:00:00', tipo: 'gasto_direto', caixa: 'base',
+            categoriaId: 'c_base', categoria: 'Luz', valor: 150, custodiaId: 'cc1',
+            quitaBoleto: true, quitaBoletoMes: mesAtual
+        });
+        state.orcamento.semanaAtual.base.gasto = 150;
+        sincronizarLimitesSemanaAtual();
+        assert(_boletoAbertoInfo(state.orcamento, state.orcamento.categorias[0]).total === 0, 'T1: boleto menor quitado nao deve deixar saldo aberto');
+        assert(state.orcamento.semanaAtual.base.limite === 150, 'T1: limite da semana deve recalcular para 150');
+        const oc1 = _obterOrcadoRealizadoMes(state.orcamento, mesAtual);
+        const linhaLuz = oc1.saidas.find(s => s.id === 'c_base');
+        assert(linhaLuz.orcado === 200 && linhaLuz.realizado === 150 && linhaLuz.dif === -50, 'T1: Orcado x Realizado deve preservar diferenca -50');
+
+        state.orcamento.historicoRegistros.push({
+            id: 'r2', data: iniSem + 'T12:00:00', tipo: 'gasto_direto', caixa: 'vida',
+            categoriaId: 'c_vida', categoria: 'Academia', valor: 140, custodiaId: 'cc1',
+            quitaBoleto: true, quitaBoletoMes: mesAtual
+        });
+        state.orcamento.semanaAtual.vida.gasto = 140;
+        sincronizarLimitesSemanaAtual();
+        assert(state.orcamento.semanaAtual.vida.limite === 140, 'T2: valor a maior incorporado no limite da semana (140)');
+        const carrego = calcularCarregoCategoriasDaSemana(state.orcamento.semanaAtual);
+        assert(!carrego['c_vida'] || (carrego['c_vida'].estouro === 0 && carrego['c_vida'].reservada === false), 'T2: nao deve gerar estouro/residuo em carregoCategorias');
+        const distVida = _distribuirPagamentosConta(state.orcamento.categorias[1], state.orcamento.historicoRegistros, _addDiasIso(iniSem, -5), _addDiasIso(iniSem, 45), _addDiasIso(iniSem, -5), _addDiasIso(iniSem, 5), state.orcamento);
+        const ocProxVida = distVida.ocs.find(o => o.venc.slice(0, 7) === mesProx);
+        assert(!ocProxVida || ocProxVida.restante === 100, 'T2: excesso nao deve abater boleto do proximo mes');
+
+        const catFut = state.orcamento.categorias[2];
+        _aplicarPagamentoPassivo(catFut, 250, { quitaBoleto: true });
+        state.orcamento.historicoRegistros.push({
+            id: 'r3', data: iniSem + 'T12:00:00', tipo: 'pagamento_divida', caixa: 'futuro',
+            categoriaId: 'c_fut', categoria: 'Acordo', valor: 250, custodiaId: 'cc1',
+            quitaBoleto: true, quitaBoletoMes: mesAtual
+        });
+        assert(catFut.parcelasPagas === 1, 'T3: quitacao em Futuro com desconto deve avancar 1 parcela');
+        assert(_obrigacaoQuitadaNoMes(catFut, state.orcamento, mesAtual) === true, 'T3: Futuro deve constar quitado no mes');
+        assert(_obrigacoesFuturoVencidas(state.orcamento).length === 0, 'T3: Futuro quitado nao deve gerar atraso');
+        assert(calcularLimiteFuturoSemana(state.orcamento.semanaAtual) === 250, 'T3: limite Futuro na semana acompanha valor quitado');
+
+        state.orcamento.historicoRegistros.push({
+            id: 'r_passado', data: mesPassado + '-' + String(Math.min(diaHoje, 28)).padStart(2, '0') + 'T12:00:00',
+            tipo: 'gasto_direto', caixa: 'base', categoriaId: 'c_base', categoria: 'Luz', valor: 200, custodiaId: 'cc1'
+        });
+        _planoGravar(state.orcamento, 'A', mesProx, [
+            { tipo: 'saida', acao: 'alterar', refId: 'c_vida', nome: 'Academia', campos: { nome: 'Academia', valor: 80 } }
+        ]);
+        _prepararEdicaoPlanoCorrente(state.orcamento);
+        state.orcamento.categorias[0].valor = 260;
+        _registrarSnapshotMesCorrente(state.orcamento);
+
+        const ocPassado = _obterOrcadoRealizadoMes(state.orcamento, mesPassado);
+        assert(ocPassado.saidas.find(s => s.id === 'c_base').orcado === 200, 'T4: edicao nao deve alterar Orcado do mes passado');
+        const ocAtual = _obterOrcadoRealizadoMes(state.orcamento, mesAtual);
+        assert(ocAtual.saidas.find(s => s.id === 'c_base').orcado === 260, 'T4: edicao deve valer no mes corrente');
+        assert(_boletoAbertoInfo(state.orcamento, state.orcamento.categorias[0]).total === 0, 'T4: nao deve criar atraso fantasma no mes passado');
+
+        const projProx = projetarFluxoPlano(state.orcamento);
+        const evLuzProx = projProx && projProx.eventos.find(e => e.categoriaId === 'c_base');
+        assert(evLuzProx && evLuzProx.valor === 200, 'T4: planoPlanejado deve manter Luz = 200 no proximo mes (Opcao A)');
+
+        const horiz = projetarHorizonte(state.orcamento, { meses: 2, cenarios: false });
+        const luzHoriz = horiz.trajetorias.atual.colunas[0].linhasSaidas.find(l => l.id === 'c_base');
+        assert(luzHoriz && luzHoriz.valor === 200, 'T4: projetarHorizonte deve manter Luz = 200 quando ha planoPlanejado');
+
+        delete state.orcamento.planoPlanejado;
+        const horizSemPlano = projetarHorizonte(state.orcamento, { meses: 2, cenarios: false });
+        const luzSemPlano = horizSemPlano.trajetorias.atual.colunas[0].linhasSaidas.find(l => l.id === 'c_base');
+        assert(luzSemPlano && luzSemPlano.valor === 260, 'T4: sem planoPlanejado, alteracao segue para os meses seguintes');
+
+        console.log('✅ Todos os testes de boletos e edicao de categorias passaram!');
+    } finally {
+        state = JSON.parse(origState);
+    }
+}
+
 </script>
 </body>
 </html>
