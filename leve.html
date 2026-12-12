@@ -7213,7 +7213,11 @@ function _ehBoleto(cat) {
 function _valorCategoriaNoMes(orc, cat, mesYYYYMM) {
     if (!cat) return 0;
     const mesAtual = _mesAtualYYYYMM();
+    if (mesYYYYMM < mesAtual && cat.criadaEm && String(cat.criadaEm).slice(0, 7) > mesYYYYMM) {
+        return 0;
+    }
     const pm = orc && orc.planoMeses && orc.planoMeses[mesYYYYMM];
+    
     if (mesYYYYMM < mesAtual && pm && Array.isArray(pm.saidas)) {
         const item = pm.saidas.find(s => s && s.id && s.id === cat.id);
         return item ? (Number(item.valor) || 0) : 0;
@@ -7288,19 +7292,23 @@ function _distribuirPagamentosConta(cat, registros, deOcIso, ateOcIso, dePagIso,
     const valorPadrao = Number(cat && cat.valor) || 0;
     if (!cat || valorPadrao <= 0) return { ocs: [], alocs: [] };
     const inicioUso = _inicioUsoApp();
+    const catCriadaMes = (cat && cat.criadaEm) ? String(cat.criadaEm).slice(0, 7) : null;
+    const mesConfirmado = (cat && cat.pagamentoConfirmadoMes) ? String(cat.pagamentoConfirmadoMes) : null;
     const ocs = _ocorrenciasVencimento(cat, deOcIso, ateOcIso)
-        .filter(v => !inicioUso || v >= inicioUso)
+        .filter(v => (!inicioUso || v >= inicioUso) && (!catCriadaMes || v.slice(0, 7) >= catCriadaMes))
         .map(v => {
             const vMes = _valorCategoriaNoMes(orcRef, cat, v.slice(0, 7));
+            const confirmado = !!(mesConfirmado && v.slice(0, 7) === mesConfirmado);
             return {
                 venc: v,
                 valorOrcado: vMes,
                 valorEfetivo: vMes,
                 pago: 0,
-                restante: vMes,
-                quitada: vMes <= 0
+                restante: confirmado ? 0 : vMes,
+                quitada: confirmado || vMes <= 0
             };
         });
+        
 
     const pagamentos = (registros || [])
         .filter(r => !r.anulado && (r.tipo === 'gasto_direto' || r.tipo === 'gasto_cartao') &&
@@ -13954,7 +13962,8 @@ if (tipoCategoriaSelecionado === 'conta' && !vencimento) {
             provisionar: !!provisao.provisionar,
             valorProvisaoTotal: provisao.provisionar ? provisao.valorProvisaoTotal : null,
             periodicidadeProvisao: provisao.provisionar ? provisao.periodicidadeProvisao : null,
-            pagamentoConfirmadoMes: pagamentoConfirmadoMes
+            pagamentoConfirmadoMes: pagamentoConfirmadoMes,
+            criadaEm: new Date().toISOString()
         });
         seloAplicar(state.orcamento.categorias[state.orcamento.categorias.length - 1], seloResolverForm(state.orcamento));
     }
@@ -15073,7 +15082,8 @@ function salvarCategoriaFuturo() {
         dataVencimentoReal: subtipo === 'divida' ? dataVencRealForm : null,
         tipoCredito: subtipo === 'divida' ? tipoCreditoForm : null,
         pagamentoConfirmadoMes: pagamentoConfirmadoMes,
-        custodiaPadraoId: (subtipo === 'reserva') ? (custodiaReservaFuturoSelecionada || null) : null
+        custodiaPadraoId: (subtipo === 'reserva') ? (custodiaReservaFuturoSelecionada || null) : null,
+        criadaEm: new Date().toISOString()
     });
     if (subtipo === 'divida') seloAplicar(state.orcamento.categorias[state.orcamento.categorias.length - 1], seloResolverForm(state.orcamento));
     taxaJurosSelecionada = null;
@@ -19608,11 +19618,14 @@ function _planoVivo(orc, mes) {
     const m = mes || _mesAtualYYYYMM();
     const fontes = (o.rendaDetalhe && Array.isArray(o.rendaDetalhe.fontes)) ? o.rendaDetalhe.fontes : [];
     const cats = Array.isArray(o.categorias) ? o.categorias : [];
+    const existiaNoMes = c => !c.criadaEm || String(c.criadaEm).slice(0, 7) <= m;
     const plano = {
         entradas: fontes.filter(f => f && Number(f.valor) > 0).map(f => ({ id: f.id || null, nome: f.nome || 'Renda', valor: Number(f.valor) })),
-        saidas: cats.filter(c => c && Number(c.valor) > 0 && (!_categoriaParcelasQuitada(c) || _quitadaPertenceAoMes(o, c, m)))
+        saidas: cats.filter(c => c && Number(c.valor) > 0 && existiaNoMes(c) && (!_categoriaParcelasQuitada(c) || _quitadaPertenceAoMes(o, c, m)))
             .map(c => ({ id: c.id || null, nome: c.nome || 'Categoria', caixa: c.caixa || 'base', valor: Number(c.valor) }))
     };
+    
+    
     // selos de atividade do mês: só existe se alguém tem selo (planos antigos e sem selo ficam idênticos)
     try { const sm = seloMapa(o); if (sm) plano.selos = sm; } catch (_) {}
     return plano;
