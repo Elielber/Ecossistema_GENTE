@@ -1707,7 +1707,7 @@
       
       <button onclick="calcDigitar('0')" style="grid-column: span 2;">0</button>
       <button onclick="calcDigitar(',')">,</button>
-      <button onclick="copiarResultado()" style="background:#2563eb;">📋</button>
+      <button type="button" onclick="calcDigitar('BACK')" class="btn-calc-op" aria-label="Apagar último dígito">⌫</button>
     </div>
     
     <div class="calc-actions">
@@ -4936,7 +4936,7 @@ const CONVERSA_CATALOGO = [
     { id: 'op-calculadora', tipo: 'app', popular: true, tema: 'Navegação', telas: ['screen-orcamento-inicio', 'screen-editar-plano', 'screen-renda-detalhe'], nivelMin: 1,
       perguntas: ['Onde fica a calculadora?', 'Como somo valores antes de anotar?', 'Como faço uma conta rápida?'],
       palavras: ['calculadora', 'calcular', 'conta', 'somar', 'soma', 'multiplicar', 'dividir', 'subtrair', 'rapida', 'total'],
-      passos: ['Na tela inicial, toque no ícone 🧮 no topo.', 'Digite a conta (por exemplo, 120+80+45,50) e toque em "=". Use "C" para limpar.', 'A calculadora é independente, mas ela pode preencher o campo selecionado ao clicar em "usar no campo". Você também pode apenas copiar o resultado no botão "📋".'],
+      passos: ['Na tela inicial, toque no ícone 🧮 no topo.', 'Digite a conta (por exemplo, 120+80+45,50) e toque em "=". Use "⌫" para corrigir o último dígito ou "C" para limpar.', 'A calculadora é independente, mas ela pode preencher o campo selecionado ao clicar em "usar no campo".'],
       acao: { id: 'calculadora', rotulo: 'Abrir a calculadora' } },
     { id: 'op-cartoes', tipo: 'app', tema: 'Carteiras', telas: ['screen-divida-detalhe', 'screen-cartoes-lista'], nivelMin: 3,
       perguntas: ['Onde vejo meus cartões?', 'Como vejo o que já assumi no cartão?', 'Onde está a fatura do cartão?'],
@@ -23384,142 +23384,7 @@ function _garantirCenarioAlisamento() {
     return ca;
 }
 
-/**
- * Efeito de um registro no estoque operacional (saldos − faturas).
- * Positivo = aumentou o que o usuário tem; negativo = diminuiu.
- * Função pura: não toca state.
- */
-function _efeitoEstoqueRegistro(r) {
-    if (!r || r.anulado) return 0;
-    const v = Number(r.valor) || 0;
-    const d = Number(r.delta) || 0;
-    switch (r.tipo) {
-        case 'recebimento':          return +v;
-        case 'gasto_direto':         return -v;
-        case 'gasto_cartao':         return -v;
-        case 'pagamento_fatura':     return 0;
-        case 'pagamento_divida':     return -v;
-        case 'aporte_reserva':       return -v;
-        case 'transferencia': {
-            const orc = state.orcamento;
-            const orig = (orc.custodias || []).find(c => c.id === r.custodiaId);
-            const dest = (orc.custodias || []).find(c => c.id === r.custodiaDestinoId);
-            const origRes = orig && _custodiaEhReserva(orig);
-            const destRes = dest && _custodiaEhReserva(dest);
-            if (origRes && !destRes) return +v;
-            if (!origRes && destRes) return -v;
-            return 0;
-        }
-        case 'ajuste_semana_anterior': {
-            if (r.tipoOriginal === 'recebimento') return +d;
-            if (r.tipoOriginal === 'gasto_direto') return -d;
-            if (r.tipoOriginal === 'gasto_cartao') return -d;
-            if (r.tipoOriginal === 'pagamento_divida' || r.tipoOriginal === 'aporte_reserva') return -d;
-            return 0;
-        }
-        case 'ajuste_conciliacao':
-            if (r.campo === 'saldo')  return +d;
-            if (r.campo === 'fatura') return -d;
-            return 0;
-        default: return 0;
-    }
-}
 
-/**
- * Reconstrói o saldo operacional diário dos últimos N dias.
- * Âncora = última conciliação por custódia.
- */
-function reconstruirSaldoHistorico(orc, opcoes) {
-    opcoes = opcoes || {};
-    const diasAtras = (typeof opcoes.diasAtras === 'number' && opcoes.diasAtras > 0)
-        ? opcoes.diasAtras : 14;
-
-    const hoje = new Date();
-    hoje.setHours(0, 0, 0, 0);
-
-    const estoque = _estoqueOperacionalAtual(orc);
-    if (estoque === null) {
-        return { temAncora: false, pontos: [], motivo: 'sem_estoque_operacional' };
-    }
-
-    const custodiasOp = (orc.custodias || []).filter(c => {
-        if (!c || _custodiaEhReserva(c)) return false;
-        const tipo = (typeof TIPOS_CUSTODIA !== 'undefined' && TIPOS_CUSTODIA[c.tipo]) ? TIPOS_CUSTODIA[c.tipo] : {};
-        return !tipo.temFatura;
-    });
-    const idsOp = new Set(custodiasOp.map(c => c.id));
-
-    // data (YYYY-MM-DD) -> Map(custodiaId -> valorNovo) só campo saldo
-    const reconsPorDia = {};
-    custodiasOp.forEach(c => {
-        (c.historicoReconciliacoes || []).forEach(h => {
-            if (!h || h.campo !== 'saldo') return;
-            const ds = String(h.data || '').split('T')[0];
-            if (!/^\d{4}-\d{2}-\d{2}$/.test(ds)) return;
-            if (!reconsPorDia[ds]) reconsPorDia[ds] = new Map();
-            // mantém a mais recente do dia (ISO lexicográfico)
-            const prev = reconsPorDia[ds].get(c.id);
-            if (!prev || String(h.data) > String(prev.data)) {
-                reconsPorDia[ds].set(c.id, h);
-            }
-        });
-    });
-
-    const registros = (orc.historicoRegistros || []).filter(r => !r.anulado);
-    const pontos = [];
-    const dataHojeStr = _chaveDataLocal(hoje);
-    let saldoCorrente = estoque;
-    let usouAncora = false;
-
-    pontos.push({
-        data: dataHojeStr,
-        saldo: saldoCorrente,
-        ancora: !!reconsPorDia[dataHojeStr]
-    });
-
-    for (let i = 1; i <= diasAtras; i++) {
-        const dia = new Date(hoje);
-        dia.setDate(hoje.getDate() - i);
-        const diaStr = _chaveDataLocal(dia);
-
-        const mapaRec = reconsPorDia[diaStr];
-        const ancoraCompleta = mapaRec && idsOp.size > 0 &&
-            custodiasOp.every(c => mapaRec.has(c.id));
-
-        let net = 0;
-        registros.forEach(r => {
-            if (!r.data) return;
-            if (String(r.data).split('T')[0] !== diaStr) return;
-            // Com âncora completa o saldo do dia é o reconciliado; não desconta de novo o ajuste.
-            if (ancoraCompleta && r.tipo === 'ajuste_conciliacao' && r.campo === 'saldo') return;
-            net += _efeitoEstoqueRegistro(r);
-        });
-
-        saldoCorrente -= net;
-
-        if (ancoraCompleta) {
-            let soma = 0;
-            mapaRec.forEach(h => { soma += Number(h.valorNovo) || 0; });
-            saldoCorrente = soma;
-            usouAncora = true;
-        }
-
-        pontos.push({
-            data: diaStr,
-            saldo: saldoCorrente,
-            ancora: !!mapaRec
-        });
-    }
-
-    pontos.reverse();
-
-    return {
-        temAncora: usouAncora,
-        pontos: pontos,
-        ancoras: Object.keys(reconsPorDia).map(ds => ({ data: ds, n: reconsPorDia[ds].size })),
-        confianca: usouAncora ? 'ancorada' : 'reconstruida'
-    };
-}
 
 /**
  * Projeta o saldo diário dos próximos N dias, a partir do estoque atual.
@@ -23623,11 +23488,12 @@ function _fmtDia(iso) {
 }
 
 /**
- * SVG de 3 camadas: passado reconstruído, projeção atual, simulado.
+ * SVG de 2 camadas: projeção atual e cenário simulado (hoje até +30d).
  */
 function montarSVGAlisamento(dados) {
-    const { historico, projAtual, projSimulado } = dados;
-    const todos = [...historico.pontos, ...projAtual, ...(projSimulado || [])];
+    const projAtual = dados.projAtual || [];
+    const projSimulado = dados.projSimulado || null;
+    const todos = [...projAtual, ...(projSimulado || [])];
     if (todos.length < 2) return '';
 
     const W = 360, H = 220;
@@ -23635,8 +23501,11 @@ function montarSVGAlisamento(dados) {
     const plotW = W - padL - padR;
     const plotH = H - padT - padB;
 
-    const dIni = new Date(todos[0].data + 'T00:00:00');
-    const dFim = new Date(todos[todos.length - 1].data + 'T00:00:00');
+    const datasMs = todos.map(p => new Date(p.data + 'T00:00:00').getTime());
+    const dIni = new Date(Math.min(...datasMs));
+    const dFim = new Date(Math.max(...datasMs));
+    const dataIniStr = _chaveDataLocal(dIni);
+    const dataFimStr = _chaveDataLocal(dFim);
     const totalDias = Math.max(1, Math.round((dFim - dIni) / 86400000));
     const xDe = (dataStr) => {
         const d = new Date(dataStr + 'T00:00:00');
@@ -23659,12 +23528,37 @@ function montarSVGAlisamento(dados) {
     hoje.setHours(0, 0, 0, 0);
     const xHoje = xDe(_chaveDataLocal(hoje));
 
-    const pathHist = historico.pontos.length >= 2
-        ? 'M ' + historico.pontos.map(p => `${xDe(p.data).toFixed(1)} ${yDe(p.saldo).toFixed(1)}`).join(' L ') : '';
     const pathAtual = projAtual.length >= 2
         ? 'M ' + projAtual.map(p => `${xDe(p.data).toFixed(1)} ${yDe(p.saldo).toFixed(1)}`).join(' L ') : '';
     const pathSim = (projSimulado && projSimulado.length >= 2)
         ? 'M ' + projSimulado.map(p => `${xDe(p.data).toFixed(1)} ${yDe(p.saldo).toFixed(1)}`).join(' L ') : '';
+
+    // Divisão por semanas (respeita semanaAtual ou configSemana do app)
+    const orcRef = dados.orc || (typeof state !== 'undefined' && state ? state.orcamento : null);
+    let semIni;
+    const sa = orcRef && orcRef.semanaAtual;
+    if (sa && !sa.fechada && sa.inicio && sa.fim && sa.inicio <= dataIniStr && sa.fim >= dataIniStr) {
+        semIni = new Date(sa.inicio + 'T00:00:00');
+    } else if (typeof calcularInicioFimSemana === 'function') {
+        semIni = calcularInicioFimSemana(dIni, orcRef).inicio;
+    } else {
+        semIni = new Date(dIni);
+        semIni.setDate(dIni.getDate() - dIni.getDay());
+    }
+    semIni.setHours(0, 0, 0, 0);
+
+    const faixasSemana = [];
+    let wCursor = new Date(semIni);
+    while (wCursor <= dFim) {
+        const wProx = new Date(wCursor);
+        wProx.setDate(wCursor.getDate() + 7);
+        const x0 = Math.max(padL, xDe(_chaveDataLocal(wCursor)));
+        const x1 = Math.min(padL + plotW, xDe(_chaveDataLocal(wProx)));
+        if (x1 > x0 + 0.5) {
+            faixasSemana.push({ idx: faixasSemana.length, x0, x1 });
+        }
+        wCursor = wProx;
+    }
 
     let corSim = 'var(--warning)';
     if (projSimulado && projAtual.length > 0) {
@@ -23674,6 +23568,20 @@ function montarSVGAlisamento(dados) {
     }
 
     let svg = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block;font-family:inherit;" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Projeção de saldo diário">`;
+
+    faixasSemana.forEach(s => {
+        const w = s.x1 - s.x0;
+        if (s.idx % 2 === 1) {
+            svg += `<rect x="${s.x0.toFixed(1)}" y="${padT}" width="${w.toFixed(1)}" height="${plotH}" fill="var(--purple-light)" opacity="0.38"/>`;
+        }
+        if (s.idx > 0) {
+            svg += `<line x1="${s.x0.toFixed(1)}" y1="${padT}" x2="${s.x0.toFixed(1)}" y2="${padT + plotH}" stroke="var(--border)" stroke-width="1" stroke-dasharray="3 3" opacity="0.85"/>`;
+        }
+        const rotSem = w >= 34 ? `Sem ${s.idx + 1}` : (w >= 18 ? `S${s.idx + 1}` : '');
+        if (rotSem) {
+            svg += `<text x="${((s.x0 + s.x1) / 2).toFixed(1)}" y="${padT + 9}" font-size="8" fill="var(--secondary)" text-anchor="middle" opacity="0.7">${rotSem}</text>`;
+        }
+    });
 
     if (yMin < 0) {
         const yZero = yDe(0);
@@ -23688,20 +23596,11 @@ function montarSVGAlisamento(dados) {
 
     svg += `<text x="${padL - 6}" y="${(yDe(yMax) + 3).toFixed(1)}" font-size="9" fill="var(--secondary)" text-anchor="end">${_escSvg(_fmtEixo(yMax))}</text>`;
     svg += `<text x="${padL - 6}" y="${(yDe(yMin) + 3).toFixed(1)}" font-size="9" fill="var(--secondary)" text-anchor="end">${_escSvg(_fmtEixo(yMin))}</text>`;
-    svg += `<text x="${padL}" y="${H - 10}" font-size="9" fill="var(--secondary)" text-anchor="start">${_escSvg(_fmtDia(todos[0].data))}</text>`;
-    svg += `<text x="${padL + plotW}" y="${H - 10}" font-size="9" fill="var(--secondary)" text-anchor="end">${_escSvg(_fmtDia(todos[todos.length - 1].data))}</text>`;
+    svg += `<text x="${padL}" y="${H - 10}" font-size="9" fill="var(--secondary)" text-anchor="start">${_escSvg(_fmtDia(dataIniStr))}</text>`;
+    svg += `<text x="${padL + plotW}" y="${H - 10}" font-size="9" fill="var(--secondary)" text-anchor="end">${_escSvg(_fmtDia(dataFimStr))}</text>`;
 
     svg += `<line x1="${xHoje.toFixed(1)}" y1="${padT}" x2="${xHoje.toFixed(1)}" y2="${padT + plotH}" stroke="var(--secondary)" stroke-width="1" stroke-dasharray="2 3" opacity="0.45"/>`;
-    svg += `<text x="${xHoje.toFixed(1)}" y="${padT - 6}" font-size="9" fill="var(--secondary)" text-anchor="middle">hoje</text>`;
-
-    if (pathHist) {
-        svg += `<path d="${pathHist}" fill="none" stroke="var(--secondary)" stroke-width="1.5" stroke-dasharray="1 3" stroke-linecap="round" stroke-linejoin="round" opacity="0.7"/>`;
-        historico.pontos.forEach(p => {
-            if (!p.ancora) return;
-            const x = xDe(p.data), y = yDe(p.saldo);
-            svg += `<rect x="${(x - 3).toFixed(1)}" y="${(y - 3).toFixed(1)}" width="6" height="6" fill="var(--primary)" transform="rotate(45 ${x.toFixed(1)} ${y.toFixed(1)})"/>`;
-        });
-    }
+    svg += `<text x="${xHoje.toFixed(1)}" y="${padT - 6}" font-size="9" fill="var(--secondary)" text-anchor="start">hoje</text>`;
 
     if (pathAtual) {
         svg += `<path d="${pathAtual}" fill="none" stroke="var(--primary)" stroke-width="1.8" stroke-dasharray="4 3" stroke-linecap="round" stroke-linejoin="round"/>`;
@@ -25542,9 +25441,7 @@ function _renderizarSimuladorDatasOriginal() {
         return;
     }
 
-    const diasAtras = 14;
     const diasFrente = 30;
-    const historico = reconstruirSaldoHistorico(orc, { diasAtras });
     const fluxoAtual = projetarFluxo(orc, { dias: diasFrente }); // Simulador compara cenários com a repetição do mês atual
 
     const cen = _garantirCenarioAlisamento();
@@ -25574,7 +25471,7 @@ function _renderizarSimuladorDatasOriginal() {
         simCustodias = sim.custodias;
     }
 
-    const dados = { historico, projAtual, projSimulado, cenarioAplicado: cen };
+    const dados = { projAtual, projSimulado, cenarioAplicado: cen, orc };
     const svg = montarSVGAlisamento(dados);
     const painel = montarPainelComparacao(dados);
     const folegoCard = renderizarCardFolegoFinanceiro(orc, {
@@ -25602,11 +25499,10 @@ function _renderizarSimuladorDatasOriginal() {
         <div class="card" style="padding:14px 16px;margin-bottom:16px;">
             <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px;">
                 <div style="font-size:0.9rem;font-weight:700;color:var(--primary);">Saldo dia a dia</div>
-                <div style="font-size:0.72rem;color:var(--secondary);">−${diasAtras}d · +${diasFrente}d</div>
+                <div style="font-size:0.72rem;color:var(--secondary);">hoje · +${diasFrente}d</div>
             </div>
             <div style="font-size:0.72rem;color:var(--secondary);margin-bottom:10px;line-height:1.35;">
-                <span style="color:var(--secondary);">···</span> reconstruído
-                · <span style="color:var(--primary);">- - -</span> projeção atual${legendaSim}
+                <span style="color:var(--primary);">- - -</span> projeção atual${legendaSim} · <span style="opacity:0.8;">faixas = semanas</span>
             </div>
             ${svg}
             ${painel}
@@ -29602,11 +29498,7 @@ function calcCapturarCampoAlvo(el) {
   if (elegivel) calcCampoAlvo = a;
 }
 
-// Sempre que um campo ganha foco, memoriza (resolve o clique no ícone 🧮)
-document.addEventListener('focusin', function (e) {
-  const el = e.target;
-  calcCapturarCampoAlvo(el);
-
+function _calcTentarAbrirParaCampo(el) {
   if (!el || !CALC_ABRIR_AUTO_IDS.has(el.id)) return;
   if (_calcAutoIgnorarFocus) return;
 
@@ -29616,12 +29508,25 @@ document.addEventListener('focusin', function (e) {
   const modal = document.getElementById('modal-calculadora');
   if (modal && modal.style.display === 'flex') return; // já aberta
 
+  calcCapturarCampoAlvo(el);
+  abrirCalculadora();
+}
+
+// Sempre que um campo ganha foco, memoriza (resolve o clique no ícone 🧮)
+document.addEventListener('focusin', function (e) {
+  const el = e.target;
+  calcCapturarCampoAlvo(el);
+  if (!el || !CALC_ABRIR_AUTO_IDS.has(el.id)) return;
+
   // Deixa o foco registrar o alvo e abre em seguida
-  setTimeout(function () {
-    if (_calcAutoIgnorarFocus) return;
-    if (document.getElementById('modal-calculadora').style.display === 'flex') return;
-    abrirCalculadora();
-  }, 0);
+  setTimeout(function () { _calcTentarAbrirParaCampo(el); }, 0);
+});
+
+// Garante reabertura mesmo se o campo readonly já estiver com foco (ex.: após usar o valor ou no iOS)
+document.addEventListener('click', function (e) {
+  const el = e.target && e.target.closest ? e.target.closest('input') : e.target;
+  if (!el || !CALC_ABRIR_AUTO_IDS.has(el.id)) return;
+  _calcTentarAbrirParaCampo(el);
 });
 
 function _calcResultadoNumero() {
@@ -29669,6 +29574,9 @@ function abrirCalculadora() {
 function fecharCalculadora() {
   _calcPreCarregado = false;
   document.getElementById('modal-calculadora').style.display = 'none';
+  if (calcCampoAlvo && CALC_ABRIR_AUTO_IDS.has(calcCampoAlvo.id)) {
+    try { calcCampoAlvo.blur(); } catch (_) {}
+  }
 }
 
 function calcDigitar(tecla) {
@@ -29677,6 +29585,14 @@ function calcDigitar(tecla) {
   if (tecla === 'C') {
     calcValorAtual = '0';
     _calcPreCarregado = false;
+  } else if (tecla === 'BACK') {
+    _calcPreCarregado = false;
+    if (calcValorAtual === 'Erro' || calcValorAtual === 'Infinity' || calcValorAtual === '-Infinity' || calcValorAtual === 'NaN' || calcValorAtual.length <= 1) {
+      calcValorAtual = '0';
+    } else {
+      calcValorAtual = calcValorAtual.slice(0, -1);
+      if (calcValorAtual === '' || calcValorAtual === '-') calcValorAtual = '0';
+    }
   } else if (tecla === '=') {
     _calcPreCarregado = false;
     try {
@@ -29699,42 +29615,6 @@ function calcDigitar(tecla) {
   }
 
   display.innerText = calcValorAtual;
-}
-
-function copiarResultado() {
-  const n = _calcResultadoNumero();
-  if (n === null) {
-    if (typeof mostrarToast === 'function') mostrarToast('Faça a conta e toque em = antes de copiar.');
-    else alert('Faça a conta e toque em = antes de copiar.');
-    return;
-  }
-  const texto = _calcFormatarResultado(n);
-  const ok = () => {
-    if (typeof mostrarToast === 'function') mostrarToast('Resultado copiado: ' + texto);
-  };
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(texto).then(ok).catch(() => _calcCopiarFallback(texto, ok));
-  } else {
-    _calcCopiarFallback(texto, ok);
-  }
-}
-
-function _calcCopiarFallback(texto, cb) {
-  try {
-    const ta = document.createElement('textarea');
-    ta.value = texto;
-    ta.setAttribute('readonly', '');
-    ta.style.position = 'fixed';
-    ta.style.left = '-9999px';
-    document.body.appendChild(ta);
-    ta.select();
-    document.execCommand('copy');
-    document.body.removeChild(ta);
-    if (cb) cb();
-  } catch (e) {
-    if (typeof mostrarToast === 'function') mostrarToast('Não foi possível copiar. Anote: ' + texto);
-    else alert('Não foi possível copiar. Anote: ' + texto);
-  }
 }
 
 /** Preenche o último campo memorizado e fecha a calculadora. */
@@ -29775,18 +29655,23 @@ function calcUsarNoCampo() {
   el.dispatchEvent(new Event('input', { bubbles: true }));
   el.dispatchEvent(new Event('change', { bubbles: true }));
 
-  _calcAutoIgnorarFocus = true;
-  fecharCalculadora();
+  if (CALC_ABRIR_AUTO_IDS.has(el.id)) {
+    fecharCalculadora();
+    try { el.blur(); } catch (_) {}
+  } else {
+    _calcAutoIgnorarFocus = true;
+    fecharCalculadora();
 
-  try {
-    el.focus();
-    if (typeof el.setSelectionRange === 'function' && el.type !== 'number') {
-      const len = String(el.value).length;
-      el.setSelectionRange(len, len);
-    }
-  } catch (_) {}
+    try {
+      el.focus();
+      if (typeof el.setSelectionRange === 'function' && el.type !== 'number') {
+        const len = String(el.value).length;
+        el.setSelectionRange(len, len);
+      }
+    } catch (_) {}
 
-  setTimeout(function () { _calcAutoIgnorarFocus = false; }, 400);
+    setTimeout(function () { _calcAutoIgnorarFocus = false; }, 400);
+  }
 
   if (typeof mostrarToast === 'function') mostrarToast('Resultado no campo: ' + texto);
 }
