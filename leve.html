@@ -9228,6 +9228,114 @@ function exportarEstadoCompleto() {
     }
 }
 
+function iniciarNovoPeriodo() {
+    const orc = state && state.orcamento;
+    if (!orc) {
+        alert('Nenhum orçamento iniciado ainda.');
+        return;
+    }
+
+    const nRegs = (orc.historicoRegistros || []).length;
+    const nSemanas = (orc.resumos || []).length;
+    const nVisitas = contarVisitas() + contarPalavrasVocab();
+
+    let msg =
+        'Isso vai baixar um arquivo com tudo o que foi registrado até agora e iniciar um novo período limpo.\n\n' +
+        'O que será zerado:\n' +
+        `• Histórico de lançamentos (${nRegs})\n` +
+        `• Semanas passadas (${nSemanas})\n` +
+        '• Carregos, estouros e sobras herdadas da semana atual\n\n' +
+        'O que será mantido:\n' +
+        '• Sua renda, categorias, boletos e nível atual\n' +
+        '• Saldos das carteiras, reservas, faturas e dívidas\n' +
+        '• Caderno, Mesa de decisão e Diário';
+
+    if (nVisitas > 0) {
+        msg += `\n\nAtenção: o JSON baixado também inclui suas anotações da visita da semana (${nVisitas}). Quem tiver o arquivo consegue lê-las.`;
+    }
+
+    if (!confirm(msg)) return;
+
+    // 1. Gera e baixa o JSON completo antes de alterar o estado
+    try {
+        const snapshot = JSON.parse(JSON.stringify(state));
+        const payload = {
+            app: 'Leve',
+            version: 1,
+            tipo: 'encerramento_periodo',
+            exportedAt: new Date().toISOString(),
+            state: snapshot
+        };
+        const body = JSON.stringify(payload, null, 2);
+        const filename = 'Leve-periodo-' + new Date().toISOString().slice(0, 10) + '.json';
+        const blob = new Blob([body], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => {
+            try { URL.revokeObjectURL(url); } catch (_) {}
+            try { a.remove(); } catch (_) {}
+        }, 500);
+    } catch (e) {
+        console.error('[NOVO PERIODO] Falha ao gerar JSON', e);
+        alert('Não foi possível baixar o arquivo do período. Nada foi apagado.');
+        return;
+    }
+
+    // 2. Protege contas já quitadas no mês corrente para não virarem falso atraso
+    const mesAtual = _mesAtualYYYYMM();
+    (orc.categorias || []).forEach(cat => {
+        if (!cat || !cat.vencimento || _categoriaParcelasQuitada(cat)) return;
+        let quitadaMes = false;
+        if (_ehContaComVencimento(cat)) {
+            quitadaMes = _temRegistroPagoNoMes(cat, orc) && _boletoAbertoInfo(orc, cat).total <= 0.05;
+        } else if (cat.caixa === 'futuro' && cat.subtipo === 'divida') {
+            quitadaMes = _obrigacaoQuitadaNoMes(cat, orc, mesAtual);
+        } else {
+            quitadaMes = _contaEstaPagaNoMes(cat, orc);
+        }
+        if (quitadaMes) cat.pagamentoConfirmadoMes = mesAtual;
+    });
+
+    // 3. Limpa registros, resumos, carregos e simulações transitórias
+    orc.historicoRegistros = [];
+    orc.resumos = [];
+    orc.futuroStreak = 0;
+    orc.futuroStreakProtegeuBase = false;
+    orc.excecoes = (orc.excecoes || []).filter(e => e && e.estado === 'pendente');
+    orc.cenarioAlisamento = {
+        ativo: false,
+        ajustes: [],
+        reducaoRendaPercentual: 0,
+        fontesDesativadas: [],
+        protegerSaldoSimulador: null,
+        criadoEm: null
+    };
+    _cacheTaxaViabilidade = { timestamp: 0, valor: 1 };
+
+    // 4. Recria a semana atual limpa (sem carrego, estouro ou sobra anterior)
+    if (orc.semanaAtual || (orc.etapasConcluidas && orc.etapasConcluidas.length >= 3)) {
+        orc.semanaAtual = null;
+        iniciarNovaSemana();
+        if (typeof atualizarTotaisEnvelopes === 'function') {
+            atualizarTotaisEnvelopes();
+        }
+    }
+
+    salvarEstado();
+    if (typeof _persistirEstadoAgora === 'function') _persistirEstadoAgora();
+
+    alert('Novo período iniciado! O arquivo com o histórico anterior foi baixado.');
+    if (typeof voltarParaOrcamento === 'function') {
+        voltarParaOrcamento();
+    } else {
+        renderizarTelaAjustes();
+    }
+}
+
 function _lerArquivoComoTexto(file) {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -9371,6 +9479,16 @@ function renderizarTelaAjustes() {
             <span style="font-size: 1.3rem;">📥</span>
             <span>Restaurar a partir de arquivo</span>
         </button>
+
+        ${(state && state.orcamento) ? `
+        <div class="secao-titulo" style="margin-top: 24px;">Novo período</div>
+        <p style="font-size: 0.9rem; color: var(--secondary); line-height: 1.45; margin-bottom: 12px;">
+            Arquiva o período atual em um arquivo no seu dispositivo e zera registros, semanas passadas e carregos para começar um novo ciclo (${(state.orcamento.historicoRegistros || []).length} registro(s) · ${(state.orcamento.resumos || []).length} semana(s)). Contas, saldos, dívidas e nível são mantidos.
+        </p>
+        <button type="button" class="btn-option" style="justify-content: flex-start;" onclick="iniciarNovoPeriodo()">
+            <span style="font-size: 1.3rem;">🗓️</span>
+            <span>Novo período (arquivar e zerar)</span>
+        </button>` : ''}
         
              
         ${(contarVisitas() + Object.keys(_vocabMapa()).length) > 0 ? `<button type="button" class="btn-option" style="justify-content: flex-start;" onclick="apagarAnotacoesComConfirmacao()">
