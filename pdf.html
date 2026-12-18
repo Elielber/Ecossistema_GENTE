@@ -3,110 +3,384 @@
 <head>
 <meta charset="utf-8">
 <title>PDF → edição → PDF</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📕</text></svg>">
-   
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📕</text></svg>">
+
 <style>
-  :root { --ink:#1a1a1a; --muted:#666; --line:#d0d0d0; --accent:#0b6b5b; }
+  :root {
+    --ink: #1a1a1a;
+    --muted: #5f6368;
+    --line: #d4d4d0;
+    --accent: #0b6b5b;
+    --accent-soft: #eef5f3;
+    --doc-font: 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    --doc-print-pt: 10pt;
+  }
   * { box-sizing: border-box; }
-  body { margin:0; font-family: Georgia, 'Times New Roman', serif; color:var(--ink); background:#f3f1ec; }
-  .toolbar { position:sticky; top:0; z-index:20; display:flex; flex-wrap:wrap; gap:6px; align-items:center;
-             padding:8px 12px; background:#fff; border-bottom:1px solid var(--line);
-             font-family: system-ui, sans-serif; font-size:13px; }
-  .toolbar button { font:inherit; padding:5px 9px; border:1px solid var(--line); background:#fafafa;
-                    border-radius:4px; cursor:pointer; min-height:28px; min-width:28px; }
-  .toolbar button:hover { background:#eef5f3; border-color:var(--accent); }
-  .toolbar select, .toolbar input[type=number] { font:inherit; padding:4px 6px; border:1px solid var(--line);
-                                                  border-radius:4px; background:#fafafa; }
-  .toolbar .sep { width:1px; height:22px; background:var(--line); }
-  .toolbar .group { display:flex; gap:2px; align-items:center; padding:0 4px; }
-  .toolbar .group label { display:flex; align-items:center; gap:4px; font-size:12px; color:#333; }
-  #status { color:var(--muted); margin-left:auto; font-size:12px; }
-  .hint { font-family:system-ui,sans-serif; font-size:12px; color:var(--muted);
-          padding:8px 18px 0; max-width:900px; margin:0 auto; }
-  .toolbar .break { flex-basis:100%; height:0; }
-  .toolbar input[type=text] { font:inherit; padding:4px 6px; border:1px solid var(--line); border-radius:4px; background:#fafafa; }
-  .toolbar input[type=color] { width:28px; height:26px; padding:0; border:1px solid var(--line); border-radius:4px; background:#fafafa; cursor:pointer; }
-  .toolbar .lbl { color:#666; font-size:12px; }
-  #tableTools { display:none; }
-  #tableTools.show { display:flex; }
+  body {
+    margin: 0;
+    font-family: var(--doc-font);
+    color: var(--ink);
+    background: #f3f1ec;
+  }
+
+  /* ---- Ribbon / Barra em Abas ---- */
+  .toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: #fff;
+    border-bottom: 1px solid var(--line);
+    box-shadow: 0 2px 8px rgba(0,0,0,.05);
+    font-family: system-ui, -apple-system, sans-serif;
+    font-size: 12.5px;
+  }
+  .tb-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 12px 0;
+    background: #f7f7f5;
+    border-bottom: 1px solid #e2e2de;
+  }
+  .tb-quick, .tb-doc-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding-bottom: 5px;
+  }
+  .tb-tabs {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 2px;
+    margin-left: 6px;
+  }
+  .tb-tab {
+    font: inherit;
+    font-weight: 500;
+    color: #444;
+    background: transparent;
+    border: 1px solid transparent;
+    border-bottom: 0;
+    border-radius: 6px 6px 0 0;
+    padding: 6px 13px;
+    cursor: pointer;
+    position: relative;
+    top: 1px;
+    white-space: nowrap;
+  }
+  .tb-tab:hover {
+    background: rgba(255,255,255,.65);
+    color: var(--ink);
+  }
+  .tb-tab.active {
+    background: #fff;
+    color: var(--accent);
+    font-weight: 600;
+    border-color: #e2e2de;
+    box-shadow: inset 0 2px 0 var(--accent);
+  }
+  .tb-tab.tb-tab-ctx {
+    color: var(--accent);
+    background: #e5f2ee;
+    border-color: #c8e0d9;
+  }
+  .tb-tab.tb-tab-ctx.active {
+    background: #f4f9f7;
+    border-color: #bcd8cf;
+    box-shadow: inset 0 2px 0 var(--accent);
+  }
+
+  .tb-panels { background: #fff; }
+  .tb-panels.collapsed { display: none; }
+  .tb-panel {
+    display: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 14px;
+    min-height: 40px;
+  }
+  .tb-panel.active { display: flex; }
+  .tb-panel.tb-panel-ctx { background: #f4f9f7; }
+
+  .toolbar button:not(.tb-tab), .toolbar .btn-file {
+    font: inherit;
+    padding: 4px 8px;
+    border: 1px solid var(--line);
+    background: #fafafa;
+    color: var(--ink);
+    border-radius: 5px;
+    cursor: pointer;
+    min-height: 27px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+  }
+  .toolbar button:not(.tb-tab):hover, .toolbar .btn-file:hover {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+  }
+  .toolbar button.btn-primary, .toolbar .btn-file.btn-primary {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+    font-weight: 600;
+  }
+  .toolbar button.btn-primary:hover, .toolbar .btn-file.btn-primary:hover {
+    background: #085548;
+  }
+  .toolbar input[type=file] { display: none; }
+  .toolbar select,
+  .toolbar input[type=number],
+  .toolbar input[type=text] {
+    font: inherit;
+    padding: 3px 6px;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    background: #fff;
+    min-height: 27px;
+  }
+  .toolbar input[type=color] {
+    width: 27px;
+    height: 27px;
+    padding: 1px;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    background: #fff;
+    cursor: pointer;
+  }
+  .toolbar .group {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding-right: 8px;
+    border-right: 1px solid #e6e6e6;
+  }
+  .toolbar .group:last-child { border-right: 0; padding-right: 0; }
+  .toolbar .group label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+    color: #333;
+    cursor: pointer;
+    margin-right: 4px;
+  }
+  .toolbar .lbl { color: var(--muted); font-size: 11.5px; }
+  .toolbar .spacer { flex: 1; min-width: 8px; }
+  #status {
+    color: var(--muted);
+    font-size: 11.5px;
+    padding: 0 4px;
+    white-space: nowrap;
+  }
+  #btnRibbonToggle {
+    min-width: 26px;
+    justify-content: center;
+    padding: 4px 6px !important;
+    color: var(--muted);
+  }
+
+  .hint {
+    font-family: system-ui, sans-serif;
+    font-size: 11.5px;
+    color: var(--muted);
+    padding: 6px 18px 0;
+    max-width: 900px;
+    margin: 0 auto;
+    line-height: 1.4;
+  }
 
   /* ---- wrapper + cabeçalho/rodapé editáveis ---- */
-  .page-wrapper { max-width:860px; margin:16px auto 80px; }
+  .page-wrapper { max-width: 860px; margin: 12px auto 80px; padding: 0 12px; }
   .d1-header, .d1-footer {
-    background:#fff; padding:10px 56px;
-    font-family: system-ui, sans-serif; font-size:13px; color:#333;
-    border:1px dashed #ccc; border-radius:2px;
-    outline:none; min-height:26px; margin-bottom:6px;
+    background: #fff;
+    padding: 10px 56px;
+    font-family: system-ui, sans-serif;
+    font-size: 13px;
+    color: #333;
+    border: 1px dashed #ccc;
+    border-radius: 2px;
+    outline: none;
+    min-height: 26px;
+    margin-bottom: 6px;
   }
-  .d1-footer { margin-top:6px; margin-bottom:0; }
+  .d1-footer { margin-top: 6px; margin-bottom: 0; }
   .d1-header:empty::before, .d1-footer:empty::before {
-    content: attr(data-ph); color:#bbb; font-style:italic;
+    content: attr(data-ph);
+    color: #bbb;
+    font-style: italic;
   }
 
-  #editor { background:#fff; padding:48px 56px; min-height:60vh;
-            box-shadow:0 2px 14px rgba(0,0,0,.08);
-            line-height:1.55; font-size:16px; outline:none; }
-  #editor:empty::before { content:"Carregue um PDF ou comece a digitar…"; color:#bbb; }
-  #editor h1 { font-size:26px; margin:1.4em 0 .5em; }
-  #editor h2 { font-size:21px; margin:1.4em 0 .5em; }
-  #editor h3 { font-size:17px; margin:1.2em 0 .4em; }
-  #editor p { margin:0 0 .8em; }
-  #editor ul, #editor ol { margin:0 0 .9em 1.2em; padding:0; }
-  #editor li { margin-bottom:.3em; }
-  #editor table { border-collapse:collapse; width:100%; margin:1em 0 1.4em; font-size:14px; }
-  #editor th, #editor td { border:1px solid var(--line); padding:7px 9px; vertical-align:top; text-align:left; position:relative; }
-  #editor th { background:#f2f2ef; font-weight:700; }
-  #editor hr.page-sep { border:0; border-top:1px dashed #ccc; margin:2em 0; }
+  #editor {
+    background: #fff;
+    padding: 46px 54px;
+    min-height: 68vh;
+    box-shadow: 0 2px 14px rgba(0,0,0,.08);
+    font-family: var(--doc-font);
+    line-height: 1.45;
+    font-size: 14.5px;
+    outline: none;
+    overflow-wrap: break-word;
+  }
+  #editor:empty::before { content: "Carregue um PDF ou comece a digitar…"; color: #bbb; }
+  #editor h1 { font-size: 1.55em; margin: 1.1em 0 .35em; line-height: 1.25; }
+  #editor h2 { font-size: 1.25em; margin: 1.1em 0 .4em; line-height: 1.3; }
+  #editor h3 { font-size: 1.08em; margin: 1em 0 .35em; line-height: 1.35; }
+  #editor p { margin: 0 0 .65em; }
+  #editor ul, #editor ol { margin: 0 0 .75em 1.4em; padding: 0; }
+  #editor li { margin-bottom: .3em; }
+  #editor hr.page-sep { border: 0; border-top: 1px dashed #ccc; margin: 2em 0; }
+
+  /* ---- Tabelas ---- */
+  #editor table {
+    border-collapse: collapse;
+    width: 100%;
+    max-width: 100%;
+    margin: .9em 0 1.2em;
+    font-size: .88em;
+    table-layout: fixed;
+  }
+  #editor th, #editor td {
+    border: 1px solid #cbd5e1;
+    padding: 6px 8px;
+    vertical-align: top;
+    text-align: left;
+    position: relative;
+    overflow-wrap: break-word;
+    word-wrap: break-word;
+    min-width: 24px;
+  }
+  #editor th { background: #f2f2ef; font-weight: 700; }
 
   /* ---- imagens ---- */
-  #editor img { max-width:100%; height:auto; vertical-align:middle; }
-  #editor img.d1-sel { outline:2px solid var(--accent); outline-offset:2px; }
-  #imgHandle { position:absolute; width:14px; height:14px; background:var(--accent); border:2px solid #fff;
-               border-radius:3px; cursor:nwse-resize; z-index:30; display:none; touch-action:none;
-               box-shadow:0 0 0 1px var(--accent); }
-  @media print { #editor img { max-width:100%; break-inside:avoid; } #editor img.d1-sel { outline:0 !important; } #imgHandle { display:none !important; } }
+  #editor img { max-width: 100%; height: auto; vertical-align: middle; }
+  #editor img.d1-sel { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #imgHandle {
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    background: var(--accent);
+    border: 2px solid #fff;
+    border-radius: 3px;
+    cursor: nwse-resize;
+    z-index: 30;
+    display: none;
+    touch-action: none;
+    box-shadow: 0 0 0 1px var(--accent);
+  }
 
   /* ---- capa ---- */
-  .d1-cover { position:relative; border:1px dashed var(--accent); padding:28px 32px; margin:0 0 18px;
-              min-height:48vh; background:#fcfffe; }
-  .d1-cover::before { content:"CAPA — sem cabeçalho, rodapé, marca d'água nem numeração"; position:absolute;
-              top:-9px; left:12px; background:#fff; padding:0 6px; font:11px system-ui,sans-serif; color:var(--accent); }
+  .d1-cover {
+    position: relative;
+    border: 1px dashed var(--accent);
+    padding: 28px 32px;
+    margin: 0 0 18px;
+    min-height: 48vh;
+    background: #fcfffe;
+  }
+  .d1-cover::before {
+    content: "CAPA — sem cabeçalho, rodapé, marca d'água nem numeração";
+    position: absolute;
+    top: -9px;
+    left: 12px;
+    background: #fff;
+    padding: 0 6px;
+    font: 11px system-ui, sans-serif;
+    color: var(--accent);
+  }
 
   /* ---- marca d'água ---- */
-  #wm { position:fixed; inset:0; display:none; align-items:center; justify-content:center; pointer-events:none;
-        z-index:5; font:700 110px system-ui,sans-serif; color:rgba(0,0,0,.07); transform:rotate(-30deg);
-        white-space:nowrap; user-select:none; }
+  #wm {
+    position: fixed;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    z-index: 5;
+    font: 700 110px system-ui, sans-serif;
+    color: rgba(0,0,0,.07);
+    transform: rotate(-30deg);
+    white-space: nowrap;
+    user-select: none;
+  }
 
   /* ---- alças de redimensionamento ---- */
-  .col-resize { position:absolute; top:0; right:-4px; bottom:0; width:8px;
-                cursor:col-resize; user-select:none; z-index:3; }
-  .col-resize::after { content:''; position:absolute; top:20%; bottom:20%;
-                       left:3px; width:2px; background:transparent; border-radius:1px; }
-  #editor table:hover .col-resize::after { background:#cfd8d5; }
-  .col-resize:hover::after { background:var(--accent) !important; }
+  .col-resize {
+    position: absolute;
+    top: 0;
+    right: -4px;
+    bottom: 0;
+    width: 8px;
+    cursor: col-resize;
+    user-select: none;
+    z-index: 3;
+  }
+  .col-resize::after {
+    content: '';
+    position: absolute;
+    top: 15%;
+    bottom: 15%;
+    left: 3px;
+    width: 2px;
+    background: transparent;
+    border-radius: 1px;
+  }
+  #editor table:hover .col-resize::after { background: #cfd8d5; }
+  .col-resize:hover::after { background: var(--accent) !important; }
 
   /* ---- impressão ---- */
   @media print {
-    body { background:#fff; }
-    .toolbar, .hint { display:none !important; }
-    .page-wrapper { max-width:none; margin:0; }
-    #editor { box-shadow:none; margin:0; padding:0; max-width:none; font-size:11.5pt; }
-    #editor hr.page-sep { display:none; }
-    table { page-break-inside:auto; }
-    tr, th, td { page-break-inside:avoid; }
-    thead { display:table-header-group; }
-    h1, h2, h3 { page-break-after:avoid; }
-
-    .d1-header, .d1-footer {
-      border:0; padding:0; background:transparent; min-height:0;
-      font-family: Georgia, serif; font-size:10pt; color:#444;
+    body { background: #fff; }
+    .toolbar, .hint { display: none !important; }
+    .page-wrapper { max-width: none; margin: 0; padding: 0; }
+    #editor {
+      box-shadow: none;
+      margin: 0;
+      padding: 0;
+      max-width: none;
+      font-family: var(--doc-font);
+      font-size: var(--doc-print-pt);
+      line-height: 1.4;
     }
-    .d1-header:empty::before, .d1-footer:empty::before { content:''; }
-    .d1-header { position: fixed; top: 1cm;    left: 16mm; right: 16mm; display: block !important; }
-    .d1-footer { position: fixed; bottom: 1cm; left: 16mm; right: 16mm; display: block !important; }
-    .d1-header[data-off="1"], .d1-footer[data-off="1"] { display: none !important; }
-
-    .col-resize { display: none !important; }
+    #editor hr.page-sep { display: none; }
+    #editor table {
+      page-break-inside: auto;
+      max-width: 100% !important;
+      line-height: 1.35;
+    }
+    #editor tr {
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    #editor thead {
+      display: table-header-group;
+      break-inside: avoid;
+      break-after: avoid;
+      page-break-after: avoid;
+    }
+    #editor th, #editor td {
+      padding: 4.5pt 6pt;
+      overflow-wrap: break-word;
+      word-wrap: break-word;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    #editor hr {
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    #editor h1, #editor h2, #editor h3 {
+      break-after: avoid;
+      page-break-after: avoid;
+    }
+    #editor img { max-width: 100%; break-inside: avoid; }
+    #editor img.d1-sel { outline: 0 !important; }
+    #imgHandle, .col-resize { display: none !important; }
+    .d1-header, .d1-footer { display: none !important; }
   }
 </style>
 </head>
@@ -115,138 +389,179 @@
 <div id="wm"></div>
 <div id="imgHandle" contenteditable="false" title="Arraste para redimensionar a imagem"></div>
 
-<div class="toolbar">
-  <input type="file" id="file" accept="application/pdf">
-  <span class="sep"></span>
-  <button id="btnBlock">Marcar</button>
-  <button id="btnTable">Nova tabela</button>
-  <span class="sep"></span>
+<header class="toolbar" id="toolbar">
+  <!-- Faixa superior: Acesso rápido + Abas + Exportação -->
+  <div class="tb-top">
+    <div class="tb-quick">
+      <label for="file" class="btn-file btn-primary" title="Abrir arquivo PDF">📂 Abrir PDF</label>
+      <input type="file" id="file" accept="application/pdf">
+      <button id="cmdUndo" title="Desfazer" onmousedown="event.preventDefault()">↶</button>
+      <button id="cmdRedo" title="Refazer" onmousedown="event.preventDefault()">↷</button>
+    </div>
 
-  <div class="group">
-    <button id="cmdBold" onmousedown="event.preventDefault()"><b>B</b></button>
-    <button id="cmdItalic" onmousedown="event.preventDefault()"><i>I</i></button>
-    <button id="cmdUnderline" onmousedown="event.preventDefault()"><u>U</u></button>
+    <nav class="tb-tabs" role="tablist">
+      <button type="button" class="tb-tab active" data-tab="home" onmousedown="event.preventDefault()">Início</button>
+      <button type="button" class="tb-tab" data-tab="insert" onmousedown="event.preventDefault()">Inserir</button>
+      <button type="button" class="tb-tab" data-tab="layout" onmousedown="event.preventDefault()">Layout e Impressão</button>
+      <button type="button" class="tb-tab tb-tab-ctx" id="tabBtnTable" data-tab="table" style="display:none" onmousedown="event.preventDefault()">⊞ Tabela</button>
+      <button type="button" class="tb-tab tb-tab-ctx" id="tabBtnImage" data-tab="image" style="display:none" onmousedown="event.preventDefault()">🖼 Imagem</button>
+    </nav>
+
+    <div class="spacer"></div>
+
+    <div class="tb-doc-actions">
+      <span id="status">pronto</span>
+      <button id="btnRestore" style="display:none" title="Recupera o último autosave deste navegador"></button>
+      <button id="btnSave" title="Baixar arquivo HTML editado">Salvar HTML</button>
+      <button id="btnClear" title="Limpar documento">Limpar</button>
+      <button id="btnPrint" class="btn-primary" title="Imprimir ou Salvar como PDF">🖨 Exportar PDF</button>
+      <button type="button" id="btnRibbonToggle" title="Recolher/expandir barra de ferramentas" onmousedown="event.preventDefault()">▴</button>
+    </div>
   </div>
 
-  <div class="group">
-    <select id="fontSize" title="Tamanho">
-      <option value="">Tam.</option>
-      <option value="10px">10</option><option value="11px">11</option>
-      <option value="12px">12</option><option value="13px">13</option>
-      <option value="14px">14</option><option value="16px">16</option>
-      <option value="18px">18</option><option value="20px">20</option>
-      <option value="24px">24</option><option value="28px">28</option>
-    </select>
+  <!-- Painéis das Abas -->
+  <div class="tb-panels" id="tbPanels">
+    <!-- Aba 1: Início -->
+    <div class="tb-panel active" data-panel="home">
+      <div class="group">
+        <select id="docFont" title="Fonte do documento">
+          <option value="auto">Fonte: Auto</option>
+          <option value="sans">Sans-serif</option>
+          <option value="serif">Serif (Georgia)</option>
+        </select>
+        <select id="blockStyle" title="Estilo do bloco">
+          <option value="">Estilo</option>
+          <option value="p">Parágrafo</option>
+          <option value="h1">Título 1</option>
+          <option value="h2">Título 2</option>
+          <option value="h3">Título 3</option>
+          <option value="blockquote">Citação</option>
+        </select>
+        <button id="cmdBold" title="Negrito" onmousedown="event.preventDefault()"><b>B</b></button>
+        <button id="cmdItalic" title="Itálico" onmousedown="event.preventDefault()"><i>I</i></button>
+        <button id="cmdUnderline" title="Sublinhado" onmousedown="event.preventDefault()"><u>U</u></button>
+        <select id="fontSize" title="Tamanho da fonte">
+          <option value="">Tam.</option>
+          <option value="10px">10</option><option value="11px">11</option>
+          <option value="12px">12</option><option value="13px">13</option>
+          <option value="14px">14</option><option value="16px">16</option>
+          <option value="18px">18</option><option value="20px">20</option>
+          <option value="24px">24</option><option value="28px">28</option>
+        </select>
+      </div>
+
+      <div class="group">
+        <button id="cmdLeft" title="Alinhar à esquerda" onmousedown="event.preventDefault()">◧</button>
+        <button id="cmdCenter" title="Centralizar" onmousedown="event.preventDefault()">▣</button>
+        <button id="cmdRight" title="Alinhar à direita" onmousedown="event.preventDefault()">◨</button>
+        <button id="cmdJustify" title="Justificar" onmousedown="event.preventDefault()">☰</button>
+      </div>
+
+      <div class="group">
+        <button id="cmdUL" title="Lista com marcadores" onmousedown="event.preventDefault()">• ≡</button>
+        <button id="cmdOL" title="Lista numerada" onmousedown="event.preventDefault()">1. ≡</button>
+        <button id="cmdOutdent" title="Diminuir recuo" onmousedown="event.preventDefault()">⇤</button>
+        <button id="cmdIndent" title="Aumentar recuo" onmousedown="event.preventDefault()">⇥</button>
+      </div>
+
+      <div class="group">
+        <span class="lbl">Parágrafo (px):</span>
+        <input type="number" id="indentPx" min="0" step="1" placeholder="Recuo" title="Recuo da 1ª linha (px)" style="width:60px;">
+        <input type="number" id="spaceBefore" min="0" step="1" placeholder="Antes" title="Espaço antes (px)" style="width:60px;">
+        <input type="number" id="spaceAfter" min="0" step="1" placeholder="Depois" title="Espaço depois (px)" style="width:60px;">
+        <button id="applyParagraph" title="Aplicar ao bloco atual">Aplicar</button>
+      </div>
+    </div>
+
+    <!-- Aba 2: Inserir -->
+    <div class="tb-panel" data-panel="insert">
+      <div class="group">
+        <button id="btnTable" title="Inserir nova tabela">⊞ Nova tabela</button>
+        <button id="btnImg" title="Inserir imagem de arquivo (também é possível colar Ctrl+V ou arrastar)">🖼 Imagem</button>
+        <input type="file" id="imgFile" accept="image/*" multiple style="display:none">
+        <button id="btnBlock" title="Insere marcação de validação">🏷 Marcar validação</button>
+      </div>
+
+      <div class="group">
+        <span class="lbl">Capa do documento:</span>
+        <button id="btnCoverNew" title="Insere capa em branco no início">Inserir modelo</button>
+        <button id="btnCoverMark" title="Transforma a página do cursor em capa">Marcar página atual</button>
+        <button id="btnCoverDel" title="Desfaz a capa mantendo o conteúdo">Remover capa</button>
+      </div>
+    </div>
+
+    <!-- Aba 3: Layout e Impressão -->
+    <div class="tb-panel" data-panel="layout">
+      <div class="group">
+        <select id="pageSize" title="Tamanho do papel"><option>A4</option><option>Letter</option><option>A3</option><option>Legal</option><option>A5</option></select>
+        <select id="pageOri" title="Orientação"><option value="p">Retrato</option><option value="l">Paisagem</option></select>
+      </div>
+
+      <div class="group">
+        <span class="lbl" title="Superior, Direita, Inferior, Esquerda">Margens mm (S/D/I/E):</span>
+        <input type="number" id="mT" min="0" max="80" step="1" title="Superior" style="width:48px;">
+        <input type="number" id="mR" min="0" max="80" step="1" title="Direita" style="width:48px;">
+        <input type="number" id="mB" min="0" max="80" step="1" title="Inferior" style="width:48px;">
+        <input type="number" id="mL" min="0" max="80" step="1" title="Esquerda" style="width:48px;">
+      </div>
+
+      <div class="group">
+        <label title="Aplica alinhamento, recuo, larguras, cores e espaçamentos inferidos do PDF"><input type="checkbox" id="useLayout" checked> Layout PDF</label>
+        <label title="Importa as imagens do PDF"><input type="checkbox" id="useImages" checked> Imagens</label>
+        <label><input type="checkbox" id="pageNums"> Nº pág.</label>
+        <label><input type="checkbox" id="hdrOn"> Cabeçalho</label>
+        <label><input type="checkbox" id="ftrOn"> Rodapé</label>
+      </div>
+
+      <div class="group">
+        <input type="text" id="wmText" placeholder="Marca d'água…" title="Texto diagonal em todas as páginas, exceto a capa" style="width:130px;">
+      </div>
+    </div>
+
+    <!-- Aba Contextual: Tabela -->
+    <div class="tb-panel tb-panel-ctx" data-panel="table">
+      <div class="group">
+        <span class="lbl">Col %:</span>
+        <input type="number" id="colW" min="5" max="100" step="1" placeholder="%" style="width:52px;">
+        <button id="applyCol">Aplicar</button>
+        <span class="lbl">Alt px:</span>
+        <input type="number" id="rowH" min="10" step="1" placeholder="px" style="width:52px;">
+        <button id="applyRow">Aplicar</button>
+        <button id="tAutoWidth" title="Alterna entre largura automática e fixa das colunas" onmousedown="event.preventDefault()">↔ Auto-largura</button>
+      </div>
+
+      <div class="group">
+        <button id="tRowUp" title="Inserir linha acima" onmousedown="event.preventDefault()">+Lin ↑</button>
+        <button id="tRowDown" title="Inserir linha abaixo" onmousedown="event.preventDefault()">+Lin ↓</button>
+        <button id="tColLeft" title="Inserir coluna à esquerda" onmousedown="event.preventDefault()">+Col ←</button>
+        <button id="tColRight" title="Inserir coluna à direita" onmousedown="event.preventDefault()">+Col →</button>
+        <button id="tDelRow" title="Excluir a linha" onmousedown="event.preventDefault()">−Lin</button>
+        <button id="tDelCol" title="Excluir a coluna" onmousedown="event.preventDefault()">−Col</button>
+      </div>
+
+      <div class="group">
+        <span class="lbl">Fundo célula:</span>
+        <input type="color" id="cellBg" value="#f2f2ef" title="Cor de fundo da célula">
+        <button id="cellBgClear" title="Remover cor de fundo" onmousedown="event.preventDefault()">∅</button>
+      </div>
+    </div>
+
+    <!-- Aba Contextual: Imagem -->
+    <div class="tb-panel tb-panel-ctx" data-panel="image">
+      <div class="group">
+        <span class="lbl">Largura da imagem:</span>
+        <input type="number" id="imgW" min="5" max="100" step="1" title="Largura (% do bloco)" style="width:58px;">
+        <span class="lbl">%</span>
+      </div>
+      <div class="group">
+        <button id="imgDel" title="Excluir a imagem selecionada" onmousedown="event.preventDefault()">🗑️ Excluir imagem</button>
+      </div>
+    </div>
   </div>
-
-  <div class="group">
-    <button id="cmdLeft"    onmousedown="event.preventDefault()">◧</button>
-    <button id="cmdCenter"  onmousedown="event.preventDefault()">▣</button>
-    <button id="cmdRight"   onmousedown="event.preventDefault()">◨</button>
-    <button id="cmdJustify" onmousedown="event.preventDefault()">☰</button>
-  </div>
-
-  <div class="group">
-    <span style="color:#666;font-size:12px;">Parágrafo:</span>
-    <input type="number" id="indentPx"    min="0" step="1" placeholder="Recuo"  title="Recuo da 1ª linha (px)" style="width:58px;">
-    <input type="number" id="spaceBefore" min="0" step="1" placeholder="Antes"  title="Espaço antes (px)"     style="width:58px;">
-    <input type="number" id="spaceAfter"  min="0" step="1" placeholder="Depois" title="Espaço depois (px)"    style="width:58px;">
-    <button id="applyParagraph" title="Aplicar ao bloco atual">→</button>
-  </div>
-
-  <div class="group">
-    <label title="Aplica alinhamento, recuo, larguras e espaçamentos inferidos do PDF"><input type="checkbox" id="useLayout" checked> Reconstruir layout</label>
-    <label title="Importa as imagens do PDF (ignora ícones minúsculos, fundos de página e logos repetidos em todas as páginas)"><input type="checkbox" id="useImages" checked> Imagens</label>
-    <select id="pageSize" title="Tamanho do papel"><option>A4</option><option>Letter</option><option>A3</option><option>Legal</option><option>A5</option></select>
-    <select id="pageOri" title="Orientação"><option value="p">Retrato</option><option value="l">Paisagem</option></select>
-    <label><input type="checkbox" id="pageNums"> Nº pág.</label>
-    <label><input type="checkbox" id="hdrOn"> Cabeçalho</label>
-    <label><input type="checkbox" id="ftrOn"> Rodapé</label>
-  </div>
-
-  <div class="group" id="tableTools">
-    <span class="lbl">Coluna:</span>
-    <input type="number" id="colW" min="5" max="100" step="1" placeholder="%" style="width:55px;">
-    <button id="applyCol">→</button>
-    <span class="lbl">Altura:</span>
-    <input type="number" id="rowH" min="10" step="1" placeholder="px" style="width:55px;">
-    <button id="applyRow">→</button>
-    <span class="sep"></span>
-    <button id="tRowUp" title="Inserir linha acima" onmousedown="event.preventDefault()">+Lin ↑</button>
-    <button id="tRowDown" title="Inserir linha abaixo" onmousedown="event.preventDefault()">+Lin ↓</button>
-    <button id="tColLeft" title="Inserir coluna à esquerda" onmousedown="event.preventDefault()">+Col ←</button>
-    <button id="tColRight" title="Inserir coluna à direita" onmousedown="event.preventDefault()">+Col →</button>
-    <button id="tDelRow" title="Excluir a linha" onmousedown="event.preventDefault()">−Lin</button>
-    <button id="tDelCol" title="Excluir a coluna" onmousedown="event.preventDefault()">−Col</button>
-    <span class="lbl">Fundo:</span>
-    <input type="color" id="cellBg" value="#f2f2ef" title="Cor de fundo da célula">
-    <button id="cellBgClear" title="Remover cor de fundo" onmousedown="event.preventDefault()">∅</button>
-  </div>
-
-  <div class="break"></div>
-
-  <div class="group">
-    <button id="cmdUndo" title="Desfazer" onmousedown="event.preventDefault()">↶</button>
-    <button id="cmdRedo" title="Refazer" onmousedown="event.preventDefault()">↷</button>
-  </div>
-
-  <div class="group">
-    <select id="blockStyle" title="Estilo do bloco">
-      <option value="">Estilo</option><option value="p">Parágrafo</option>
-      <option value="h1">Título 1</option><option value="h2">Título 2</option><option value="h3">Título 3</option>
-      <option value="blockquote">Citação</option>
-    </select>
-    <button id="cmdUL" title="Lista com marcadores" onmousedown="event.preventDefault()">• ≡</button>
-    <button id="cmdOL" title="Lista numerada" onmousedown="event.preventDefault()">1. ≡</button>
-    <button id="cmdOutdent" title="Diminuir recuo" onmousedown="event.preventDefault()">⇤</button>
-    <button id="cmdIndent" title="Aumentar recuo" onmousedown="event.preventDefault()">⇥</button>
-  </div>
-
-  <div class="group">
-    <span class="lbl">Capa:</span>
-    <button id="btnCoverNew" title="Insere uma capa em branco no início do documento">Inserir</button>
-    <button id="btnCoverMark" title="Transforma em capa a página (do PDF) onde está o cursor; sem cursor, a primeira página">Marcar página</button>
-    <button id="btnCoverDel" title="Desfaz a capa (mantém o conteúdo)">Remover</button>
-  </div>
-
-  <div class="group">
-    <span class="lbl">Imagem:</span>
-    <button id="btnImg" title="Inserir imagem de um arquivo (também dá para colar ou arrastar para o texto)">Inserir</button>
-    <input type="file" id="imgFile" accept="image/*" multiple style="display:none">
-    <span id="imgTools" style="display:none;align-items:center;gap:3px">
-      <input type="number" id="imgW" min="5" max="100" step="1" title="Largura (% do bloco)" style="width:55px;">
-      <span class="lbl">%</span>
-      <button id="imgDel" title="Excluir a imagem selecionada" onmousedown="event.preventDefault()">Excluir</button>
-    </span>
-  </div>
-
-  <div class="group">
-    <span class="lbl">Margens mm:</span>
-    <input type="number" id="mT" min="0" max="80" step="1" title="Superior" style="width:50px;">
-    <input type="number" id="mR" min="0" max="80" step="1" title="Direita"   style="width:50px;">
-    <input type="number" id="mB" min="0" max="80" step="1" title="Inferior"  style="width:50px;">
-    <input type="number" id="mL" min="0" max="80" step="1" title="Esquerda"  style="width:50px;">
-    <span class="lbl" title="Superior, direita, inferior, esquerda">(S D I E)</span>
-  </div>
-
-  <div class="group">
-    <input type="text" id="wmText" placeholder="Marca d'água" title="Texto diagonal em todas as páginas, exceto a capa" style="width:120px;">
-  </div>
-
-  <button id="btnRestore" style="display:none" title="Recupera o último autosave deste navegador"></button>
-
-  <span class="sep"></span>
-  <button id="btnPrint"><b>Exportar PDF</b></button>
-  <button id="btnSave">Salvar HTML</button>
-  <button id="btnClear">Limpar</button>
-  <span id="status">pronto</span>
-</div>
+</header>
 
 <p class="hint">
-  Fluxo: carregue o PDF → edite com a barra → <b>Exportar PDF</b> (escolha “Salvar como PDF”).
-  Marque <i>Cabeçalho</i>/<i>Rodapé</i> para editar essas faixas. Arraste a alça à direita de cada coluna para redimensioná-la.
-  Cabeçalho e rodapé saem em texto simples (sem formatação) nas margens de cada página; com rodapé ativo, o número vai para a direita.
-  <b>Imagens:</b> as do PDF são importadas na posição original; para incluir outras, use <i>Imagem → Inserir</i>, cole (Ctrl+V) ou arraste um arquivo; clique na imagem para redimensionar pela alça. <b>Capa:</b> use <i>Inserir</i> para um modelo ou clique numa página do PDF e use <i>Marcar página</i>; a capa sai sem cabeçalho, rodapé, marca d'água e número. Ela conta como página 1, então a seguinte mostra “2”.
+  Dica: clique em <b>▴</b> à direita para recolher as abas durante a edição. Ao exportar PDF, mantenha ativada a opção <i>“Gráficos de segundo plano”</i> na janela de impressão caso queira preservar os fundos coloridos das tabelas.
 </p>
 
 <div class="page-wrapper">
@@ -268,6 +583,36 @@ const ftrEl  = document.querySelector('.d1-footer');
 const statusEl = document.getElementById('status');
 const setStatus = t => statusEl.textContent = t;
 const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* ---------- Sistema de Abas (Ribbon) ---------- */
+let currentTab = 'home';
+let prevNonCtxTab = 'home';
+const tbPanels = document.getElementById('tbPanels');
+const btnRibbonToggle = document.getElementById('btnRibbonToggle');
+
+function activateTab(tabName) {
+  currentTab = tabName;
+  if (tabName !== 'table' && tabName !== 'image') prevNonCtxTab = tabName;
+  document.querySelectorAll('.tb-tab').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.tab === tabName);
+  });
+  document.querySelectorAll('.tb-panel').forEach(panel => {
+    panel.classList.toggle('active', panel.dataset.panel === tabName);
+  });
+  if (tbPanels.classList.contains('collapsed')) {
+    tbPanels.classList.remove('collapsed');
+    btnRibbonToggle.textContent = '▴';
+  }
+}
+
+document.querySelectorAll('.tb-tab').forEach(btn => {
+  btn.addEventListener('click', () => activateTab(btn.dataset.tab));
+});
+
+btnRibbonToggle.addEventListener('click', () => {
+  const isCollapsed = tbPanels.classList.toggle('collapsed');
+  btnRibbonToggle.textContent = isCollapsed ? '▾' : '▴';
+});
 
 /* ---------- utilidades ---------- */
 function selNode() {
@@ -296,10 +641,29 @@ function getCurrentBlock() {
   }
   return null;
 }
+
+function updateContextBar() {
+  const hasTbl = !!getCurrentCell();
+  const hasImg = !!selImg;
+  const tabTbl = document.getElementById('tabBtnTable');
+  const tabImg = document.getElementById('tabBtnImage');
+
+  tabTbl.style.display = hasTbl ? 'inline-flex' : 'none';
+  tabImg.style.display = hasImg ? 'inline-flex' : 'none';
+
+  if (hasImg && currentTab !== 'image') {
+    activateTab('image');
+  } else if (!hasImg && currentTab === 'image') {
+    activateTab(hasTbl ? 'table' : prevNonCtxTab);
+  } else if (!hasTbl && currentTab === 'table') {
+    activateTab(prevNonCtxTab);
+  }
+}
+
 document.addEventListener('selectionchange', () => {
   const ae = document.activeElement;
-  if (ae && ae.closest && ae.closest('.toolbar')) return;   // mexendo na barra: mantém as ferramentas de tabela
-  document.getElementById('tableTools').classList.toggle('show', !!getCurrentCell());
+  if (ae && ae.closest && ae.closest('.toolbar')) return;
+  updateContextBar();
 });
 
 /* ---------- salvamento de seleção ---------- */
@@ -356,21 +720,64 @@ function applyParagraph() {
   const ind = document.getElementById('indentPx').value;
   const bef = document.getElementById('spaceBefore').value;
   const aft = document.getElementById('spaceAfter').value;
-  if (ind !== '') block.style.textIndent  = ind + 'px';
-  if (bef !== '') block.style.marginTop   = bef + 'px';
-  if (aft !== '') block.style.marginBottom= aft + 'px';
+  if (ind !== '') block.style.textIndent   = ind + 'px';
+  if (bef !== '') block.style.marginTop    = bef + 'px';
+  if (aft !== '') block.style.marginBottom = aft + 'px';
   setStatus('parágrafo atualizado');
 }
 
-/* ---------- tabela ---------- */
+/* ---------- tabela: utilidades e colgroup unificado ---------- */
+const cellsOf = tr => Array.from(tr.children).filter(c => /^(TD|TH)$/.test(c.nodeName));
+const spanOf = c => c.colSpan || 1;
+function colStart(cell) {
+  let s = 0;
+  for (const c of cellsOf(cell.parentElement)) { if (c === cell) break; s += spanOf(c); }
+  return s;
+}
+function totalCols(table) {
+  let m = 0;
+  table.querySelectorAll('tr').forEach(tr => { m = Math.max(m, cellsOf(tr).reduce((a, c) => a + spanOf(c), 0)); });
+  return m;
+}
+function ensureColgroup(table) {
+  const n = totalCols(table);
+  if (!n) return null;
+  let cg = table.querySelector(':scope > colgroup');
+  if (!cg) {
+    cg = document.createElement('colgroup');
+    const rows = Array.from(table.querySelectorAll('tr'));
+    const fullRow = rows.find(r => cellsOf(r).every(c => spanOf(c) === 1) && cellsOf(r).length === n);
+    const tblW = table.getBoundingClientRect().width || 1;
+    for (let i = 0; i < n; i++) {
+      const col = document.createElement('col');
+      if (fullRow) {
+        const w = cellsOf(fullRow)[i].getBoundingClientRect().width;
+        col.style.width = Math.max(5, (w / tblW * 100)).toFixed(2) + '%';
+      } else {
+        col.style.width = (100 / n).toFixed(2) + '%';
+      }
+      cg.appendChild(col);
+    }
+    table.insertBefore(cg, table.firstChild);
+  }
+  while (cg.children.length < n) cg.appendChild(document.createElement('col'));
+  while (cg.children.length > n) cg.lastChild.remove();
+  table.querySelectorAll('th, td').forEach(c => { c.style.width = ''; });
+  return cg;
+}
+
 function applyColWidth(pct) {
   const cell = getCurrentCell(); if (!cell) return;
   const table = cell.closest('table');
-  const idx = Array.from(cell.parentElement.children).indexOf(cell);
-  table.querySelectorAll('tr').forEach(tr => {
-    const c = tr.children[idx];
-    if (c) c.style.width = pct + '%';
-  });
+  const cg = ensureColgroup(table);
+  if (!cg) return;
+  const idx = colStart(cell);
+  const cols = Array.from(cg.children);
+  if (idx >= cols.length) return;
+  table.style.tableLayout = 'fixed';
+  cols[idx].style.width = pct + '%';
+  fixColumnWidths(table);
+  setStatus(`coluna ${idx + 1} ajustada`);
 }
 function applyRowHeight(px) {
   const cell = getCurrentCell(); if (!cell) return;
@@ -382,35 +789,56 @@ let resizeState = null;
 
 function attachColumnHandles() {
   editor.querySelectorAll('table').forEach(table => {
-    const firstRow = table.querySelector('tr');
-    if (!firstRow) return;
-    Array.from(firstRow.children).forEach((cell, idx) => {
-      if (cell.querySelector(':scope > .col-resize')) return;
-      const handle = document.createElement('span');
-      handle.className = 'col-resize';
-      handle.contentEditable = 'false';
-      handle.title = 'Arraste para redimensionar';
-      handle.addEventListener('pointerdown', e => startColResize(e, cell, Array.from(cell.parentElement.children).filter(x => /^(TD|TH)$/.test(x.nodeName)).indexOf(cell)));
-      cell.appendChild(handle);
+    const n = totalCols(table);
+    const rows = Array.from(table.querySelectorAll('tr'));
+    table.querySelectorAll('.col-resize').forEach(h => {
+      const parent = h.parentElement;
+      if (!parent || spanOf(parent) > 1) h.remove();
+    });
+    const placed = new Set();
+    rows.forEach(tr => {
+      let pos = 0;
+      cellsOf(tr).forEach(cell => {
+        if (cell.querySelector(':scope > .col-resize')) placed.add(pos);
+        pos += spanOf(cell);
+      });
+    });
+    const ordered = [...rows].sort((a, b) => (cellsOf(b).length === n ? 1 : 0) - (cellsOf(a).length === n ? 1 : 0));
+    ordered.forEach(tr => {
+      let pos = 0;
+      cellsOf(tr).forEach(cell => {
+        const sp = spanOf(cell);
+        if (sp === 1 && !placed.has(pos)) {
+          placed.add(pos);
+          const handle = document.createElement('span');
+          handle.className = 'col-resize';
+          handle.contentEditable = 'false';
+          handle.title = 'Arraste para redimensionar a coluna';
+          handle.addEventListener('pointerdown', e => startColResize(e, table, colStart(cell)));
+          cell.appendChild(handle);
+        }
+        pos += sp;
+      });
     });
   });
 }
 
-function startColResize(e, cell, colIdx) {
+function startColResize(e, table, colIdx) {
   e.preventDefault();
   e.stopPropagation();
-  const table = cell.closest('table');
-  const firstRow = table.querySelector('tr');
-  const cells = Array.from(firstRow.children);
-  const widths = cells.map(c => c.getBoundingClientRect().width);
-  table.style.tableLayout = 'fixed';
-  table.style.width = widths.reduce((a, b) => a + b, 0) + 'px';
-  table.querySelectorAll('tr').forEach(tr => {
-    Array.from(tr.children).forEach((c, i) => {
-      if (i < widths.length) c.style.width = widths[i] + 'px';
-    });
+  const cg = ensureColgroup(table);
+  if (!cg) return;
+  const cols = Array.from(cg.children);
+  if (colIdx >= cols.length) return;
+  const tblRect = table.getBoundingClientRect();
+  const widths = cols.map(c => {
+    const p = parseFloat(c.style.width);
+    return !isNaN(p) ? (p / 100) * tblRect.width : (tblRect.width / cols.length);
   });
-  resizeState = { table, colIdx, startX: e.clientX, startWidth: widths[colIdx], widths };
+  table.style.tableLayout = 'fixed';
+  table.style.width = tblRect.width + 'px';
+  cols.forEach((c, i) => { c.style.width = widths[i] + 'px'; });
+  resizeState = { table, cols, colIdx, startX: e.clientX, startWidth: widths[colIdx], widths, maxTableW: editorInnerWidth() };
   document.body.style.cursor = 'col-resize';
   document.body.style.userSelect = 'none';
   window.addEventListener('pointermove', onColResize);
@@ -419,46 +847,31 @@ function startColResize(e, cell, colIdx) {
 
 function onColResize(e) {
   if (!resizeState) return;
-  const delta = e.clientX - resizeState.startX;
-  const newW = Math.max(40, resizeState.startWidth + delta);
-  const actualDelta = newW - resizeState.startWidth;
-
-  resizeState.table.querySelectorAll('tr').forEach(tr => {
-    const c = tr.children[resizeState.colIdx];
-    if (c) c.style.width = newW + 'px';
-  });
-
-  const nextIdx = resizeState.colIdx + 1;
-  if (nextIdx < resizeState.widths.length) {
-    const nextW = Math.max(40, resizeState.widths[nextIdx] - actualDelta);
-    resizeState.table.querySelectorAll('tr').forEach(tr => {
-      const c = tr.children[nextIdx];
-      if (c) c.style.width = nextW + 'px';
-    });
+  const { cols, colIdx, startX, startWidth, widths, table, maxTableW } = resizeState;
+  const delta = e.clientX - startX;
+  const nextIdx = colIdx + 1;
+  if (nextIdx < cols.length) {
+    const pairTotal = startWidth + widths[nextIdx];
+    const newW = Math.max(36, Math.min(pairTotal - 36, startWidth + delta));
+    cols[colIdx].style.width = newW + 'px';
+    cols[nextIdx].style.width = (pairTotal - newW) + 'px';
+  } else {
+    const otherW = widths.slice(0, -1).reduce((a, b) => a + b, 0);
+    const maxLast = Math.max(36, maxTableW - otherW);
+    const newW = Math.max(36, Math.min(maxLast, startWidth + delta));
+    cols[colIdx].style.width = newW + 'px';
+    table.style.width = (otherW + newW) + 'px';
   }
-
-  const firstRow = resizeState.table.querySelector('tr');
-  let total = 0;
-  Array.from(firstRow.children).forEach(c => total += parseFloat(c.style.width) || 0);
-  resizeState.table.style.width = total + 'px';
 }
 
 function endColResize() {
   if (resizeState) {
-    const table = resizeState.table;
-    const firstRow = table.querySelector('tr');
-    const totalPx = Array.from(firstRow.children)
-      .reduce((s, c) => s + (parseFloat(c.style.width) || 0), 0);
-    if (totalPx > 0) {
-      const pct = Array.from(firstRow.children).map(c =>
-        (parseFloat(c.style.width) || 0) / totalPx * 100);
-      table.querySelectorAll('tr').forEach(tr => {
-        Array.from(tr.children).forEach((c, i) => {
-          if (i < pct.length) c.style.width = pct[i].toFixed(2) + '%';
-        });
-      });
-      table.style.width = '100%';
-    }
+    const { table, cols, maxTableW } = resizeState;
+    const widthsPx = cols.map(c => parseFloat(c.style.width) || 40);
+    const totalPx = widthsPx.reduce((a, b) => a + b, 0) || 1;
+    cols.forEach((c, i) => { c.style.width = (widthsPx[i] / totalPx * 100).toFixed(2) + '%'; });
+    const pctW = Math.min(100, totalPx / maxTableW * 100);
+    table.style.width = pctW.toFixed(1) + '%';
   }
   resizeState = null;
   document.body.style.cursor = '';
@@ -466,6 +879,21 @@ function endColResize() {
   window.removeEventListener('pointermove', onColResize);
   window.removeEventListener('pointerup', endColResize);
 }
+
+/* ---------- tipografia do documento (Auto / Sans / Serif) ---------- */
+const FONT_SANS = "'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
+const FONT_SERIF = "Georgia, 'Times New Roman', serif";
+let docTypo = { family: 'sans', bodyPt: 10 };
+
+function applyDocTypography() {
+  const mode = document.getElementById('docFont').value;
+  const fam = mode === 'auto' ? docTypo.family : mode;
+  const stack = fam === 'serif' ? FONT_SERIF : FONT_SANS;
+  document.documentElement.style.setProperty('--doc-font', stack);
+  document.documentElement.style.setProperty('--doc-print-pt', docTypo.bodyPt.toFixed(1) + 'pt');
+  editor.style.fontSize = Math.round(docTypo.bodyPt * 1.42) + 'px';
+}
+document.getElementById('docFont').addEventListener('change', () => { applyDocTypography(); updatePrintStyles(); });
 
 /* ---------- cabeçalho/rodapé + numeração + capa ---------- */
 function updatePrintStyles() {
@@ -483,12 +911,13 @@ function updatePrintStyles() {
   const pg = PAGE_SIZES[pageCfg.size] || PAGE_SIZES.A4;
   const hMM = (pageCfg.landscape ? pg[0] : pg[1]) * PT_MM;
   const sizeCss = pageCfg.size + (pageCfg.landscape ? ' landscape' : '');
-  const top = hdrOn ? Math.max(30, pageCfg.top) : pageCfg.top;
-  const bottom = ftrOn ? Math.max(30, pageCfg.bottom) : pageCfg.bottom;
+  const top = hdrOn ? Math.max(26, pageCfg.top) : pageCfg.top;
+  const bottom = ftrOn ? Math.max(26, pageCfg.bottom) : pageCfg.bottom;
 
-  // cabeçalho/rodapé/número vão para caixas de margem do @page: repetem em toda página e não existem na capa
   const cssStr = t => '"' + t.replace(/\s+/g, ' ').trim().replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
-  const boxFont = 'font-family: Georgia, serif; font-size: 9pt; color: #555;';
+  const mode = q('docFont').value;
+  const boxStack = (mode === 'auto' ? docTypo.family : mode) === 'serif' ? 'Georgia, serif' : 'sans-serif';
+  const boxFont = `font-family: ${boxStack}; font-size: 9pt; color: #555;`;
   const num = 'counter(page) " / " counter(pages)';
   let boxes = '';
   if (hdrOn) boxes += `@top-center { content: ${cssStr(hdrEl.textContent)}; ${boxFont} }\n`;
@@ -537,7 +966,7 @@ const modeOf = (a, step = 0.5) => {
 const pct = (v, ctx) => Math.max(-60, Math.min(60, v / ctx.W * 100)).toFixed(2) + '%';
 
 const PAGE_SIZES = { A4: [595.28, 841.89], Letter: [612, 792], A3: [841.89, 1190.55], Legal: [612, 1008], A5: [419.53, 595.28] };
-let pageCfg = { size: 'A4', landscape: false, left: 16, right: 16, top: 18, bottom: 18 };
+let pageCfg = { size: 'A4', landscape: false, left: 16, right: 16, top: 16, bottom: 16 };
 function detectPage(view) {
   const w = view[2] - view[0], h = view[3] - view[1];
   const land = w > h, a = land ? h : w, b = land ? w : h;
@@ -546,10 +975,150 @@ function detectPage(view) {
   return { size: `${(w * PT_MM).toFixed(0)}mm ${(h * PT_MM).toFixed(0)}mm`, landscape: false };
 }
 
-/* ---------- imagens do PDF ---------- */
+/* ---------- cores e geometria vetorial (bordas, fundos, linhas e marcadores) ---------- */
 const mulM = (a, b) => [a[0]*b[0]+a[2]*b[1], a[1]*b[0]+a[3]*b[1], a[0]*b[2]+a[2]*b[3], a[1]*b[2]+a[3]*b[3],
                         a[0]*b[4]+a[2]*b[5]+a[4], a[1]*b[4]+a[3]*b[5]+a[5]];
 
+function toHex(r, g, b) {
+  const c = v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
+  return '#' + c(r) + c(g) + c(b);
+}
+function parseColor(fn, args, O) {
+  if (!args || !args.length) return null;
+  if (typeof args[0] === 'string') return args[0];
+  if (fn === O.setFillRGBColor || fn === O.setStrokeRGBColor) {
+    const a = args[0] && args[0].length >= 3 ? args[0] : args;
+    if (a.length >= 3) {
+      const sc = (a[0] <= 1 && a[1] <= 1 && a[2] <= 1 && (a[0] > 0 || a[1] > 0 || a[2] > 0)) ? 255 : 1;
+      return toHex(a[0] * sc, a[1] * sc, a[2] * sc);
+    }
+  } else if (fn === O.setFillGray || fn === O.setStrokeGray) {
+    const g = args[0] <= 1 ? args[0] * 255 : args[0];
+    return toHex(g, g, g);
+  } else if (fn === O.setFillCMYKColor || fn === O.setStrokeCMYKColor) {
+    const [c, m, y, k] = args;
+    return toHex(255 * (1 - c) * (1 - k), 255 * (1 - m) * (1 - k), 255 * (1 - y) * (1 - k));
+  }
+  return null;
+}
+function hexLum(hex) {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(hex || '');
+  if (!m) return 1;
+  return (0.2126 * parseInt(m[1], 16) + 0.7152 * parseInt(m[2], 16) + 0.0722 * parseInt(m[3], 16)) / 255;
+}
+
+function extractGrid(ops, view) {
+  if (!ops || !window.pdfjsLib || !pdfjsLib.OPS) return { hLines: [], vLines: [], fills: [], dots: [] };
+  const O = pdfjsLib.OPS;
+  const pageW = view[2] - view[0], pageH = view[3] - view[1];
+  const st = [];
+  let ctm = [1, 0, 0, 1, 0, 0], fillCol = '#000000', strokeCol = '#000000';
+  let pending = null;
+  const hRaw = [], vRaw = [], fills = [], dots = [];
+
+  const tx = (x, y) => [ctm[0] * x + ctm[2] * y + ctm[4], ctm[1] * x + ctm[3] * y + ctm[5]];
+  const addSeg = (x0, y0, x1, y1, color) => {
+    const dx = Math.abs(x1 - x0), dy = Math.abs(y1 - y0);
+    if (dy <= 1.8 && dx >= 15 && dx < pageW * 0.95) {
+      hRaw.push({ y: (y0 + y1) / 2, x0: Math.min(x0, x1), x1: Math.max(x0, x1), color, thick: 1 });
+    } else if (dx <= 1.8 && dy >= 10 && dy < pageH * 0.95) {
+      vRaw.push({ x: (x0 + x1) / 2, y0: Math.min(y0, y1), y1: Math.max(y0, y1) });
+    }
+  };
+  const paintOps = new Set([O.stroke, O.closeStroke, O.fill, O.eoFill, O.fillStroke, O.eoFillStroke]);
+
+  for (let i = 0; i < ops.fnArray.length; i++) {
+    const fn = ops.fnArray[i], args = ops.argsArray[i];
+    if (fn === O.save) st.push([ctm, fillCol, strokeCol]);
+    else if (fn === O.restore) { if (st.length) [ctm, fillCol, strokeCol] = st.pop(); }
+    else if (fn === O.transform) ctm = mulM(ctm, args);
+    else if (fn === O.paintFormXObjectBegin) { st.push([ctm, fillCol, strokeCol]); if (args && args[0]) ctm = mulM(ctm, args[0]); }
+    else if (fn === O.paintFormXObjectEnd) { if (st.length) [ctm, fillCol, strokeCol] = st.pop(); }
+    else if (fn === O.setFillRGBColor || fn === O.setFillGray || fn === O.setFillCMYKColor) {
+      const c = parseColor(fn, args, O); if (c) fillCol = c;
+    } else if (fn === O.setStrokeRGBColor || fn === O.setStrokeGray || fn === O.setStrokeCMYKColor) {
+      const c = parseColor(fn, args, O); if (c) strokeCol = c;
+    } else if (fn === O.constructPath) { pending = args; }
+    else if (fn === O.clip || fn === O.eoClip || fn === O.endPath) { pending = null; }
+    else if (paintOps.has(fn) && pending) {
+      const subOps = pending[0] || [], coords = pending[1] || [];
+      const isStroke = fn === O.stroke || fn === O.closeStroke || fn === O.fillStroke || fn === O.eoFillStroke;
+      const isFill = fn === O.fill || fn === O.eoFill || fn === O.fillStroke || fn === O.eoFillStroke;
+      let ci = 0, cx = 0, cy = 0, sx = 0, sy = 0;
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, hasNonRect = false;
+      const updBox = p => {
+        if (p[0] < minX) minX = p[0]; if (p[0] > maxX) maxX = p[0];
+        if (p[1] < minY) minY = p[1]; if (p[1] > maxY) maxY = p[1];
+      };
+      for (let j = 0; j < subOps.length; j++) {
+        const op = subOps[j];
+        if (op === O.moveTo) {
+          const p = tx(coords[ci], coords[ci + 1]); ci += 2;
+          cx = sx = p[0]; cy = sy = p[1]; updBox(p);
+        } else if (op === O.lineTo) {
+          const p = tx(coords[ci], coords[ci + 1]); ci += 2; hasNonRect = true; updBox(p);
+          if (isStroke) addSeg(cx, cy, p[0], p[1], strokeCol);
+          cx = p[0]; cy = p[1];
+        } else if (op === O.curveTo) {
+          const p1 = tx(coords[ci], coords[ci + 1]), p2 = tx(coords[ci + 2], coords[ci + 3]), p = tx(coords[ci + 4], coords[ci + 5]);
+          ci += 6; hasNonRect = true; updBox(p1); updBox(p2); updBox(p);
+          cx = p[0]; cy = p[1];
+        } else if (op === O.curveTo2 || op === O.curveTo3) {
+          const p1 = tx(coords[ci], coords[ci + 1]), p = tx(coords[ci + 2], coords[ci + 3]);
+          ci += 4; hasNonRect = true; updBox(p1); updBox(p);
+          cx = p[0]; cy = p[1];
+        } else if (op === O.closePath) {
+          if (isStroke) addSeg(cx, cy, sx, sy, strokeCol);
+          cx = sx; cy = sy;
+        } else if (op === O.rectangle) {
+          const rx = coords[ci], ry = coords[ci + 1], rw = coords[ci + 2], rh = coords[ci + 3]; ci += 4;
+          const p0 = tx(rx, ry), p1 = tx(rx + rw, ry), p2 = tx(rx + rw, ry + rh), p3 = tx(rx, ry + rh);
+          const x0 = Math.min(p0[0], p1[0], p2[0], p3[0]), x1 = Math.max(p0[0], p1[0], p2[0], p3[0]);
+          const y0 = Math.min(p0[1], p1[1], p2[1], p3[1]), y1 = Math.max(p0[1], p1[1], p2[1], p3[1]);
+          const bw = x1 - x0, bh = y1 - y0;
+          if (bw > pageW * 0.92 && bh > pageH * 0.92) continue;
+          if (bh <= 4 && bw >= 15) {
+            hRaw.push({ y: (y0 + y1) / 2, x0, x1, color: isFill ? fillCol : strokeCol, thick: Math.max(1, bh) });
+          } else if (bw <= 4 && bh >= 10) {
+            vRaw.push({ x: (x0 + x1) / 2, y0, y1 });
+          } else if (bw >= 15 && bh >= 8) {
+            hRaw.push({ y: y1, x0, x1, color: strokeCol, thick: 1 }, { y: y0, x0, x1, color: strokeCol, thick: 1 });
+            if (isStroke) vRaw.push({ x: x0, y0, y1 }, { x: x1, y0, y1 });
+            if (isFill && hexLum(fillCol) < 0.985) fills.push({ x0, x1, y0, y1, color: fillCol });
+          }
+        }
+      }
+      if (isFill && hasNonRect && maxX - minX >= 1.5 && maxX - minX <= 8.5 && maxY - minY >= 1.5 && maxY - minY <= 8.5) {
+        dots.push({ x: (minX + maxX) / 2, y: (minY + maxY) / 2 });
+      }
+      pending = null;
+    }
+  }
+
+  const mergeH = list => {
+    list.sort((a, b) => b.y - a.y || a.x0 - b.x0);
+    const out = [];
+    for (const s of list) {
+      const prev = out.find(o => Math.abs(o.y - s.y) <= 2 && s.x0 <= o.x1 + 4 && s.x1 >= o.x0 - 4);
+      if (prev) { prev.x0 = Math.min(prev.x0, s.x0); prev.x1 = Math.max(prev.x1, s.x1); }
+      else out.push({ ...s });
+    }
+    return out;
+  };
+  const mergeV = list => {
+    list.sort((a, b) => a.x - b.x || b.y1 - a.y1);
+    const out = [];
+    for (const s of list) {
+      const prev = out.find(o => Math.abs(o.x - s.x) <= 2 && s.y0 <= o.y1 + 4 && s.y1 >= o.y0 - 4);
+      if (prev) { prev.y0 = Math.min(prev.y0, s.y0); prev.y1 = Math.max(prev.y1, s.y1); }
+      else out.push({ ...s });
+    }
+    return out;
+  };
+  return { hLines: mergeH(hRaw), vLines: mergeV(vRaw), fills, dots };
+}
+
+/* ---------- imagens do PDF ---------- */
 function imageGetObj(page, id) {
   return new Promise(res => {
     let done = false;
@@ -570,10 +1139,9 @@ function imgDataToUrl(img) {
   let alpha = false;
   if (img.bitmap) {
     cx.drawImage(img.bitmap, 0, 0, cw, ch);
-    const px = cx.getImageData(0, 0, cw, ch).data;       // só usa PNG se houver transparência de fato
+    const px = cx.getImageData(0, 0, cw, ch).data;
     for (let k = 3; k < px.length; k += 4) if (px[k] < 250) { alpha = true; break; }
-  }
-  else if (img.data) {
+  } else if (img.data) {
     const src = document.createElement('canvas'); src.width = W; src.height = H;
     const sx = src.getContext('2d'), id = sx.createImageData(W, H), d = id.data, a = img.data, n = W * H;
     if (img.kind === 3 || a.length === n * 4) {
@@ -581,7 +1149,7 @@ function imgDataToUrl(img) {
       for (let k = 3; k < d.length; k += 4) if (d[k] < 250) { alpha = true; break; }
     } else if (img.kind === 2 || a.length === n * 3) {
       for (let k = 0, j = 0; k < n; k++, j += 3) { d[k*4] = a[j]; d[k*4+1] = a[j+1]; d[k*4+2] = a[j+2]; d[k*4+3] = 255; }
-    } else if (img.kind === 1) {                       // 1 bit por pixel, linhas alinhadas a byte
+    } else if (img.kind === 1) {
       const rb = (W + 7) >> 3;
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
         const v = (a[y * rb + (x >> 3)] >> (7 - (x & 7))) & 1 ? 255 : 0, k = (y * W + x) * 4;
@@ -617,8 +1185,8 @@ async function pageImages(page, ops, view, hasText) {
     });
     const x0 = Math.min(...xs), x1 = Math.max(...xs), bottom = Math.min(...ys), top = Math.max(...ys);
     const w = x1 - x0, h = top - bottom;
-    if (w < 14 || h < 14) continue;                                        // ícones, filetes e pontos
-    if (hasText && w * h > 0.85 * pageArea) continue;                      // fundo de página (em página escaneada, mantém)
+    if (w < 14 || h < 14) continue;
+    if (hasText && w * h > 0.85 * pageArea) continue;
     if (x1 < view[0] || x0 > view[2] || top < view[1] || bottom > view[3]) continue;
     let src = cache.get(f.id);
     if (src === undefined) { src = imgDataToUrl(f.inline ? f.data : await imageGetObj(page, f.id)); cache.set(f.id, src); }
@@ -628,7 +1196,6 @@ async function pageImages(page, ops, view, hasText) {
   return out;
 }
 
-// mesma imagem, mesma posição e tamanho em 3+ páginas = logo/marca de cabeçalho ou rodapé: mantém só a 1ª
 function dropRepeatedImages(pages) {
   const count = new Map();
   pages.forEach(pg => (pg.images || []).forEach(im => count.set(im.key, (count.get(im.key) || 0) + 1)));
@@ -649,11 +1216,13 @@ async function fontFlags(page, names) {
     try {
       const f = page.commonObjs.get(n), nm = (f && f.name) || '';
       flags[n] = {
-        bold: !!(f && f.bold) || /bold|black|heavy|semibold|demi/i.test(nm),
-        italic: !!(f && f.italic) || /italic|oblique/i.test(nm)
+        name: nm,
+        bold: !!(f && f.bold) || /bold|black|heavy|semibold|demi|700|600/i.test(nm),
+        italic: !!(f && f.italic) || /italic|oblique/i.test(nm),
+        serif: /times|georgia|garamond|palatino|cambria|serif|bodoni|caslon|baskerville|century|book/i.test(nm) && !/sans/i.test(nm)
       };
     } catch (e) {
-      flags[n] = { bold: /bold/i.test(n), italic: /italic|oblique/i.test(n) };
+      flags[n] = { name: n, bold: /bold/i.test(n), italic: /italic|oblique/i.test(n), serif: false };
     }
   });
   return flags;
@@ -663,18 +1232,22 @@ async function extract(buffer) {
   if (!window.pdfjsLib) throw new Error('biblioteca pdf.js não carregou (verifique a conexão)');
   const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buffer) }).promise;
   const pages = [];
+  let serifChars = 0, sansChars = 0;
+
   for (let p = 1; p <= pdf.numPages; p++) {
     setStatus(`extraindo página ${p}/${pdf.numPages}…`);
     const page = await pdf.getPage(p);
     const view = page.view;
     let ops = null;
-    try { ops = await page.getOperatorList(); } catch (e) { /* segue sem imagens e com heurística de fontes pelo nome */ }
+    try { ops = await page.getOperatorList(); } catch (e) {}
+    const grid = extractGrid(ops, view);
     const tc = await page.getTextContent();
     const flags = await fontFlags(page, [...new Set(tc.items.map(i => i.fontName).filter(Boolean))]);
     const items = tc.items
       .filter(i => i.str && i.str.trim() !== '')
       .map(i => {
         const f = flags[i.fontName] || {};
+        if (f.serif) serifChars += i.str.length; else sansChars += i.str.length;
         return {
           str: i.str.trim(), lead: /^\s/.test(i.str), trail: /\s$/.test(i.str),
           x: i.transform[4], y: i.transform[5], w: i.width || 0,
@@ -684,7 +1257,7 @@ async function extract(buffer) {
       });
     let images = [];
     try { images = await pageImages(page, ops, view, items.length > 0); } catch (e) { console.warn('imagens da pág. ' + p, e); }
-    if (!items.length) { pages.push({ rows: [], view, images }); continue; }
+    if (!items.length) { pages.push({ rows: [], view, images, grid }); continue; }
 
     items.sort((a, b) => b.y - a.y || a.x - b.x);
     const lines = [];
@@ -700,23 +1273,30 @@ async function extract(buffer) {
       const groups = []; let cur = [l.items[0]];
       for (let i = 1; i < l.items.length; i++) {
         const prev = l.items[i - 1];
-        if (l.items[i].x - (prev.x + prev.w) > 18) { groups.push(cur); cur = []; }
+        const cellGap = Math.max(11, Math.min(22, Math.max(prev.h, l.items[i].h) * 1.35));
+        const crossesV = grid.vLines.some(v => v.y0 <= l.y + 8 && v.y1 >= l.y - 8 && v.x > prev.x + prev.w - 2 && v.x < l.items[i].x + 2);
+        if (crossesV || l.items[i].x - (prev.x + prev.w) > cellGap) { groups.push(cur); cur = []; }
         cur.push(l.items[i]);
       }
       groups.push(cur);
-      const cells = groups.map(g => ({
-        items: g, x0: g[0].x, x1: g[g.length - 1].x + g[g.length - 1].w,
-        h: Math.max(...g.map(x => x.h)), bold: g.every(x => x.bold)
-      }));
+      const cells = groups.map(g => {
+        const totChars = g.reduce((s, x) => s + x.str.length, 0) || 1;
+        const boldChars = g.reduce((s, x) => s + (x.bold ? x.str.length : 0), 0);
+        return {
+          items: g, x0: g[0].x, x1: g[g.length - 1].x + g[g.length - 1].w,
+          h: Math.max(...g.map(x => x.h)), bold: boldChars >= totChars * 0.65
+        };
+      });
       return { y: l.y, x0: cells[0].x0, x1: cells[cells.length - 1].x1, h: Math.max(...cells.map(c => c.h)), cells };
     });
-    pages.push({ rows, view, images });
+    pages.push({ rows, view, images, grid });
   }
   dropRepeatedImages(pages);
+  pages.fontFamily = serifChars > sansChars ? 'serif' : 'sans';
   return pages;
 }
 
-/* ---------- texto das linhas (espaços, hífen, negrito/itálico) ---------- */
+/* ---------- texto das linhas ---------- */
 function lineParts(lines) {
   const parts = [];
   lines.forEach((items, li) => {
@@ -752,7 +1332,7 @@ function partsHtml(parts, skipBold) {
 }
 const plainText = items => lineParts([items]).map(p => p.sp + p.str).join('');
 
-/* ---------- contexto da página: margens, corpo, entrelinha ---------- */
+/* ---------- contexto da página ---------- */
 function buildCtx(pg) {
   const rows = pg.rows, pageW = pg.view[2] - pg.view[0];
   const singles = rows.filter(r => r.cells.length === 1);
@@ -763,7 +1343,7 @@ function buildCtx(pg) {
     bodyLeft = Math.min(...rows.map(r => r.x0));
     bodyRight = Math.max(...rows.map(r => r.x1));
   }
-  const bodyH = modeOf(ref.map(r => r.h)) || 11;
+  const bodyH = modeOf(ref.map(r => r.h)) || 10;
   const gaps = [];
   for (let k = 1; k < singles.length; k++) {
     const a = singles[k - 1], b = singles[k], g = a.y - b.y;
@@ -794,7 +1374,7 @@ function classifyAlign(L, ctx) {
 }
 const paraLeading = L => median(L.slice(1).map((l, i) => L[i].y - l.y));
 
-/* ---------- blocos: tabelas, parágrafos, listas, títulos ---------- */
+/* ---------- blocos ---------- */
 const BULLET_RE = /^([•▪◦●■□○·]|[-–—*]\s)\s*\S/;
 const OL_RE = /^(\d{1,3}[\.\)]|[a-z]\))\s+\S/;
 function stripMarker(items, re) {
@@ -804,11 +1384,21 @@ function stripMarker(items, re) {
   return copy;
 }
 
-function buildBlocks(rows, ctx) {
+function buildBlocks(rows, ctx, grid) {
   const { bodyH, leading, W } = ctx;
-  // linha com 2+ células, isolada e de margem a margem = texto justificado com espaço largo, não tabela
+  const hLines = (grid && grid.hLines) || [];
+  const vLines = (grid && grid.vLines) || [];
+  const dots = (grid && grid.dots) || [];
+  const hasVectorBullet = r => dots.some(d => d.x >= r.x0 - 24 && d.x <= r.x0 - 2 && d.y >= r.y - 2 && d.y <= r.y + r.h + 2);
+
   rows.forEach((r, k) => {
     if (r.cells.length < 2) return;
+    let maxGap = 0;
+    for (let i = 1; i < r.cells.length; i++) maxGap = Math.max(maxGap, r.cells[i].x0 - r.cells[i - 1].x1);
+    if (maxGap > 26) return;
+    const hasGrid = vLines.some(v => v.y0 <= r.y + 8 && v.y1 >= r.y - 8 && v.x > r.x0 && v.x < r.x1) ||
+                    hLines.some(h => Math.abs(h.y - r.y) < 28 && (h.x1 - h.x0) > 40 && h.x0 <= r.x0 + 15 && h.x1 >= r.x1 - 15);
+    if (hasGrid) return;
     const prevT = k > 0 && rows[k - 1].cells.length >= 2, nextT = k < rows.length - 1 && rows[k + 1].cells.length >= 2;
     if (!prevT && !nextT && r.x0 - ctx.bodyLeft < 0.06 * W && ctx.bodyRight - r.x1 < 0.03 * W) {
       const items = r.cells.flatMap(c => c.items);
@@ -822,29 +1412,55 @@ function buildBlocks(rows, ctx) {
   const isHead = k => /^h\d$/.test(k);
 
   for (let k = 0; k < rows.length; k++) {
-    const r = rows[k], prev = rows[k - 1], next = rows[k + 1];
+    const r = rows[k], prev = rows[k - 1];
     const gap = prev ? prev.y - r.y : 0;
 
     if (r.cells.length >= 2) {
       flushPara();
-      if (tbl && gap > 2.4 * leading) flushTbl();
+      if (tbl && gap > 2.8 * leading) {
+        const tblLeft = Math.min(...tbl.rows.map(x => x.x0)), tblRight = Math.max(...tbl.rows.map(x => x.x1));
+        const continuousV = vLines.some(v => v.y1 >= prev.y - 6 && v.y0 <= r.y + 6 && v.x >= tblLeft - 15 && v.x <= tblRight + 15);
+        if (!continuousV) flushTbl();
+      }
       if (!tbl) tbl = { type: 'table', rows: [] };
       tbl.rows.push(r); continue;
     }
-    // linha de uma célula entre duas linhas de tabela = linha com células vazias
-    if (tbl && next && next.cells.length >= 2 && gap <= 1.6 * leading && (r.y - next.y) <= 1.6 * leading) {
-      tbl.rows.push(r); continue;
+
+    if (tbl && gap <= 2.4 * leading) {
+      const tblLeft = Math.min(...tbl.rows.map(x => x.x0));
+      const tblRight = Math.max(...tbl.rows.map(x => x.x1));
+      const tblW = Math.max(1, tblRight - tblLeft);
+
+      const ruleBetweenPrevAndR = hLines.some(h => (h.x1 - h.x0) >= tblW * 0.4 && h.y < prev.y - 0.5 && h.y > r.y + r.h * 0.35 && h.x0 <= tblRight && h.x1 >= tblLeft);
+      const ruleBelowR = hLines.some(h => (h.x1 - h.x0) >= tblW * 0.4 && h.y <= r.y + 1 && h.y >= r.y - 2.4 * leading && h.x0 <= tblLeft + 25 && h.x1 >= tblRight - 25);
+      if (!ruleBetweenPrevAndR && ruleBelowR && r.x0 >= tblLeft - 12 && r.x1 <= tblRight + 12) {
+        tbl.rows.push(r); continue;
+      }
+
+      let aheadTable = false;
+      for (let look = 1; look <= 8 && k + look < rows.length; look++) {
+        const rr = rows[k + look], gLook = rows[k + look - 1].y - rr.y;
+        if (gLook > 2.2 * leading) break;
+        if (rr.cells.length >= 2) { aheadTable = true; break; }
+      }
+      if (aheadTable) { tbl.rows.push(r); continue; }
+
+      const isNarrowWrap = (r.x1 - r.x0) < tblW * 0.72 || r.x0 > tblLeft + 8;
+      if (!ruleBetweenPrevAndR && gap <= 1.65 * r.h && r.h <= bodyH * 1.15 && isNarrowWrap) {
+        tbl.rows.push(r); continue;
+      }
     }
     flushTbl();
 
     const c = r.cells[0], txt = plainText(c.items), ratio = c.h / bodyH;
     let kind = 'p', listType = null, start = null, items = c.items;
-    if (ratio >= 1.7) kind = 'h1';
-    else if (ratio >= 1.35) kind = 'h2';
-    else if (ratio >= 1.1 && c.bold) kind = 'h3';
+    if (ratio >= 1.55) kind = 'h1';
+    else if (ratio >= 1.25) kind = 'h2';
+    else if (ratio >= 1.08 && c.bold) kind = 'h3';
     else if (/^\d+(\.\d+)+\s/.test(txt) && txt.length < 100) kind = 'h3';
     else if (/^\d+(\.\d+)*[\.\s]/.test(txt) && txt.length < 120 && (c.bold || ratio >= 1.05)) kind = 'h3';
     else if (BULLET_RE.test(txt)) { kind = 'li'; listType = 'ul'; items = stripMarker(c.items, /^([•▪◦●■□○·]|[-–—*]\s)\s*/); }
+    else if (hasVectorBullet(r)) { kind = 'li'; listType = 'ul'; }
     else if (OL_RE.test(txt)) {
       kind = 'li'; listType = 'ol';
       const n = parseInt(txt, 10); start = isNaN(n) ? null : n;
@@ -867,7 +1483,7 @@ function buildBlocks(rows, ctx) {
         }
         merge = sameH && nearGap && !indentNew && !shortEnd;
       } else if (kind === 'p' && para.kind === 'li') {
-        merge = r.x0 > para.lines[0].x0 + 2 && g <= leading * 1.35 && Math.abs(para.h - c.h) < 0.8;
+        merge = r.x0 >= para.lines[0].x0 - 4 && g <= leading * 1.35 && Math.abs(para.h - c.h) < 0.8;
       }
     }
     if (merge) { para.lines.push(r); para.lineItems.push(items); }
@@ -909,20 +1525,27 @@ function paraHtml(b, ctx, S, next) {
   if (b.kind === 'p') {
     const ratio = h / ctx.bodyH;
     if (Math.abs(ratio - 1) > 0.08) st.push(`font-size:${ratio.toFixed(2)}em`);
-  } else st.push('margin-top:0');
+  } else {
+    st.push('margin-top:0');
+    if (b.ruleBelow && hexLum(b.ruleBelow.color) < 0.75) st.push('color:' + b.ruleBelow.color);
+  }
   if (L.length > 1) {
     const lh = Math.min(2.4, Math.max(1, step / h));
-    if (Math.abs(lh - 1.55) > 0.08) st.push('line-height:' + lh.toFixed(2));
+    if (Math.abs(lh - 1.45) > 0.08) st.push('line-height:' + lh.toFixed(2));
   }
   const g = gapStyle(b, next, step, h); if (g) st.push(g);
   const tag = b.kind;
-  return `<${tag}${S(st)}>${partsHtml(lineParts(b.lineItems), tag !== 'p')}</${tag}>`;
+  let res = `<${tag}${S(st)}>${partsHtml(lineParts(b.lineItems), tag !== 'p')}</${tag}>`;
+  if (b.ruleBelow && S([1]) !== '') {
+    res += `\n<hr style="border:0;border-top:${b.ruleBelow.thickness}px solid ${b.ruleBelow.color};margin:4px 0 10px">`;
+  }
+  return res;
 }
 
 function listHtml(items, ctx, S, next) {
   const first = items[0], tag = first.listType, st = [];
   const ml = first.lines[0].x0 - ctx.bodyLeft;
-  if (ml > 6) st.push(`margin-left:calc(1.2em + ${pct(ml, ctx)})`);
+  if (ml > 20) st.push(`margin-left:${pct(ml, ctx)}`);
   const last = items[items.length - 1];
   const g = gapStyle(last, next, ctx.leading, last.h); if (g) st.push(g);
   const startAttr = tag === 'ol' && first.start && first.start !== 1 ? ` start="${first.start}"` : '';
@@ -930,44 +1553,67 @@ function listHtml(items, ctx, S, next) {
     const s = [];
     if (it.lines.length > 1) {
       const lh = Math.min(2.4, Math.max(1, paraLeading(it.lines) / it.h));
-      if (Math.abs(lh - 1.55) > 0.08) s.push('line-height:' + lh.toFixed(2));
+      if (Math.abs(lh - 1.45) > 0.08) s.push('line-height:' + lh.toFixed(2));
     }
     return `<li${S(s)}>${partsHtml(lineParts(it.lineItems), false)}</li>`;
   }).join('');
   return `<${tag}${startAttr}${S(st)}>${lis}</${tag}>`;
 }
 
-/* ---------- tabela: colunas por projeção em x, colspan, alinhamento ---------- */
-function tableHtml(tb, ctx, S, next) {
+/* ---------- tabela: bordas, cores reais, detector bimodal ---------- */
+function tableHtml(tb, ctx, S, next, useLayout, grid) {
   const rows = tb.rows, all = rows.flatMap(r => r.cells);
   const tLeft = Math.min(...all.map(c => c.x0)), tRight = Math.max(...all.map(c => c.x1));
   const tW = Math.max(1, tRight - tLeft);
+  const yTop = rows[0].y + rows[0].h, yBot = rows[rows.length - 1].y;
+  const fills = (grid && grid.fills) || [];
 
-  // 1) bandas = faixas de x ocupadas por texto (as lacunas entre elas são as divisões de coluna)
-  // grade de referência = linha com mais células; as demais só estendem a banda que tocam
+  const hLines = ((grid && grid.hLines) || []).filter(h =>
+    h.y >= yBot - 18 && h.y <= yTop + 18 &&
+    Math.min(h.x1, tRight + 15) - Math.max(h.x0, tLeft - 15) >= tW * 0.45
+  );
+  const sepYs = [];
+  hLines.forEach(h => {
+    if (!sepYs.some(sy => Math.abs(sy - h.y) <= 2.5)) sepYs.push(h.y);
+  });
+  sepYs.sort((a, b) => b - a);
+  const internalSepCount = sepYs.filter(sy => sy < rows[0].y - 1 && sy > rows[rows.length - 1].y + 1).length;
+
   let ref = rows[0];
   rows.forEach(r => { if (r.cells.length > ref.cells.length) ref = r; });
   const bands = ref.cells.map(c => ({ s: c.x0, e: c.x1 })).sort((p, q) => p.s - q.s);
   for (let k = 1; k < bands.length; k++)
     if (bands[k].s <= bands[k - 1].e) { bands[k - 1].e = Math.max(bands[k - 1].e, bands[k].e); bands.splice(k, 1); k--; }
+
   rows.forEach(r => {
     if (r === ref) return;
     r.cells.forEach(c => {
       const hit = bands.filter(bd => c.x1 >= bd.s - 1 && c.x0 <= bd.e + 1);
+      if (hit.length > 1) return;
       let bd = hit.length === 1 ? hit[0] : null;
-      if (!hit.length) {
+      if (!bd) {
         const mid = (c.x0 + c.x1) / 2;
         bd = bands.reduce((best, x) => Math.abs((x.s + x.e) / 2 - mid) < Math.abs((best.s + best.e) / 2 - mid) ? x : best, bands[0]);
       }
-      if (bd) { bd.s = Math.min(bd.s, c.x0); bd.e = Math.max(bd.e, c.x1); }
+      if (bd) {
+        const idx = bands.indexOf(bd);
+        const minS = idx > 0 ? bands[idx - 1].e + 2 : -Infinity;
+        const maxE = idx < bands.length - 1 ? bands[idx + 1].s - 2 : Infinity;
+        bd.s = Math.max(minS, Math.min(bd.s, c.x0));
+        bd.e = Math.min(maxE, Math.max(bd.e, c.x1));
+      }
     });
   });
+
   const n = bands.length;
   const edges = [tLeft];
-  for (let k = 1; k < n; k++) edges.push((bands[k - 1].e + bands[k].s) / 2);
-  edges.push(tRight);
+  for (let k = 1; k < n; k++) {
+    const mid = (bands[k - 1].e + bands[k].s) / 2;
+    edges.push(Math.max(edges[k - 1] + 4, mid));
+  }
+  edges.push(Math.max(edges[n - 1] + 4, tRight));
+  const realTW = Math.max(1, edges[n] - edges[0]);
 
-  // 2) cada célula ocupa as bandas que ela cobre
   const model = rows.map(r => {
     const cs = r.cells.map(c => {
       let a = bands.findIndex(b => b.e >= c.x0 - 1); if (a < 0) a = n - 1;
@@ -978,7 +1624,7 @@ function tableHtml(tb, ctx, S, next) {
     const kept = [];
     cs.forEach(c => {
       if (c.col < ptr) { c.span = Math.max(1, c.span - (ptr - c.col)); c.col = ptr; }
-      if (c.col >= n) {                       // mais células que colunas: junta à anterior
+      if (c.col >= n) {
         const pc = kept[kept.length - 1];
         if (pc) { pc.lines.push(...c.lines); pc.x1 = Math.max(pc.x1, c.x1); }
         return;
@@ -986,36 +1632,95 @@ function tableHtml(tb, ctx, S, next) {
       c.span = Math.min(c.span, n - c.col);
       ptr = c.col + c.span; kept.push(c);
     });
-    return { y: r.y, cells: kept };
+    return { y: r.y, topY: r.y + r.h, botY: r.y, cells: kept };
   });
 
-  // 3) linhas de continuação (texto quebrado dentro da célula) são fundidas na linha anterior
   const rg = []; for (let k = 1; k < model.length; k++) rg.push(model[k - 1].y - model[k].y);
-  const medGap = median(rg);
-  const merged = [];
-  model.forEach((m, k) => {
-    const pm = merged[merged.length - 1];
-    if (pm && model.length >= 3 && m.cells[0].col > 0 && (pm.y - m.y) <= 0.8 * medGap &&
-        m.cells.every(c => pm.cells.some(pc => pc.col === c.col))) {
-      m.cells.forEach(c => { const pc = pm.cells.find(x => x.col === c.col); pc.lines.push(c.lines[0]); pc.x1 = Math.max(pc.x1, c.x1); });
-      pm.y = m.y; return;
+  const medH = median(all.map(c => c.h)) || 10;
+  let splitThresh = medH * 1.58;
+  if (rg.length >= 3) {
+    const srg = [...rg].sort((a, b) => a - b);
+    let bestJump = 2.8, bestMid = splitThresh;
+    for (let k = 0; k < srg.length - 1; k++) {
+      if (srg[k] <= medH * 1.65 && srg[k + 1] - srg[k] > bestJump) {
+        bestJump = srg[k + 1] - srg[k];
+        bestMid = (srg[k] + srg[k + 1]) / 2;
+      }
     }
-    merged.push(m);
+    splitThresh = bestMid;
+  }
+
+  const hasRuleBetween = (yHigh, yLow) => {
+    const lowBound = yLow + medH * 0.35;
+    return sepYs.some(sy => sy < yHigh - 0.5 && sy > lowBound);
+  };
+
+  const merged = [];
+  model.forEach(m => {
+    const pm = merged[merged.length - 1];
+    if (pm) {
+      const dy = pm.y - m.y;
+      const ruleSplit = hasRuleBetween(pm.y, m.y);
+      let shouldMerge = false;
+      if (internalSepCount >= 1) {
+        shouldMerge = !ruleSplit && dy <= medH * 2.2;
+      } else if (!ruleSplit && model.length >= 3) {
+        const sameCols = m.cells.every(c => pm.cells.some(pc => pc.col === c.col));
+        shouldMerge = dy <= splitThresh && (sameCols || m.cells.length < pm.cells.length);
+      }
+      if (shouldMerge) {
+        m.cells.forEach(c => {
+          let pc = pm.cells.find(x => x.col === c.col);
+          if (pc) {
+            pc.lines.push(c.lines[0]);
+            pc.x1 = Math.max(pc.x1, c.x1);
+          } else {
+            pm.cells.push({ ...c, lines: [...c.lines] });
+            pm.cells.sort((a, b) => a.col - b.col);
+          }
+        });
+        pm.y = m.y;
+        pm.topY = Math.max(pm.topY, m.topY);
+        pm.botY = Math.min(pm.botY, m.botY);
+        return;
+      }
+    }
+    merged.push({ y: m.y, topY: m.topY, botY: m.botY, cells: m.cells.map(c => ({ ...c, lines: [...c.lines] })) });
   });
 
-  // 4) preenche colunas vazias
+  const fillFor = (col, span, topY, botY) => {
+    const cx = (edges[col] + edges[Math.min(n, col + span)]) / 2;
+    const cy = (topY + botY) / 2;
+    let found = null;
+    for (const f of fills) {
+      if (f.x0 <= cx + 2 && f.x1 >= cx - 2 && f.y0 <= cy + 2 && f.y1 >= cy - 2) found = f.color;
+    }
+    return found;
+  };
+
   const full = merged.map(m => {
     const res = []; let ptr = 0;
     m.cells.forEach(c => {
-      while (ptr < c.col) { res.push({ col: ptr, span: 1, lines: [], empty: true }); ptr++; }
+      while (ptr < c.col) {
+        res.push({ col: ptr, span: 1, lines: [], empty: true, bg: fillFor(ptr, 1, m.topY, m.botY) });
+        ptr++;
+      }
+      c.bg = fillFor(c.col, c.span, m.topY, m.botY);
       res.push(c); ptr = c.col + c.span;
     });
-    while (ptr < n) { res.push({ col: ptr, span: 1, lines: [], empty: true }); ptr++; }
+    while (ptr < n) {
+      res.push({ col: ptr, span: 1, lines: [], empty: true, bg: fillFor(ptr, 1, m.topY, m.botY) });
+      ptr++;
+    }
     return res;
   });
 
-  const useHead = full.length > 1 && full[0].every(c => c.empty || c.bold) && full[0].some(c => !c.empty);
-  const widthOf = c => ((edges[c.col + c.span] - edges[c.col]) / tW * 100).toFixed(2) + '%';
+  const row0Bg = full[0].find(c => c.bg)?.bg || null;
+  const row1Bg = full.length > 1 ? (full[1].find(c => c.bg)?.bg || null) : null;
+  const row0HasHeaderBg = row0Bg && (hexLum(row0Bg) < 0.72 || row0Bg !== row1Bg);
+  const row0AllBold = full[0].every(c => c.empty || c.bold) && full[0].some(c => !c.empty);
+  const useHead = full.length > 1 && (row0AllBold || row0HasHeaderBg);
+
   const alignOf = c => {
     if (c.empty || !bands[c.col]) return null;
     const cs = bands[c.col].s, ce = bands[Math.min(n - 1, c.col + c.span - 1)].e, w = ce - cs;
@@ -1025,39 +1730,49 @@ function tableHtml(tb, ctx, S, next) {
     if (rgap < tol && lg > tol * 1.5) return 'right';
     return null;
   };
-  const firstHasSpan = full[0].some(c => c.span > 1);
 
-  const cellHtml = (c, ri, th) => {
+  const cellHtml = (c, th) => {
     const s = [];
-    if (ri === 0 && !firstHasSpan) s.push('width:' + widthOf(c));
     const al = alignOf(c); if (al) s.push('text-align:' + al);
+    if (c.bg) {
+      s.push('background-color:' + c.bg);
+      if (hexLum(c.bg) < 0.48) s.push('color:#ffffff');
+    }
     const tag = th ? 'th' : 'td';
     const span = c.span > 1 ? ` colspan="${c.span}"` : '';
     return `<${tag}${span}${S(s)}>${c.empty ? '' : partsHtml(lineParts(c.lines), th)}</${tag}>`;
   };
-  const rowHtml = (cells, ri, th) => '<tr>' + cells.map(c => cellHtml(c, ri, th)).join('') + '</tr>';
+  const rowHtml = (cells, th) => '<tr>' + cells.map(c => cellHtml(c, th)).join('') + '</tr>';
 
   let html = '';
-  if (firstHasSpan) {
-    const widths = []; for (let k = 0; k < n; k++) widths.push(((edges[k + 1] - edges[k]) / tW * 100).toFixed(2) + '%');
-    if (S([1]) !== '') html += '<colgroup>' + widths.map(w => `<col style="width:${w}">`).join('') + '</colgroup>';
+  if (useLayout) {
+    const widths = [];
+    for (let k = 0; k < n; k++) widths.push(Math.max(4, (edges[k + 1] - edges[k]) / realTW * 100).toFixed(2) + '%');
+    html += '<colgroup>' + widths.map(w => `<col style="width:${w}">`).join('') + '</colgroup>';
   }
-  let bodyRows = full, bodyOffset = 0;
-  if (useHead) { html += '<thead>' + rowHtml(full[0], 0, true) + '</thead>'; bodyRows = full.slice(1); bodyOffset = 1; }
-  html += '<tbody>' + bodyRows.map((cells, i) => rowHtml(cells, i + bodyOffset, false)).join('') + '</tbody>';
+  let bodyRows = full;
+  if (useHead) { html += '<thead>' + rowHtml(full[0], true) + '</thead>'; bodyRows = full.slice(1); }
+  html += '<tbody>' + bodyRows.map(cells => rowHtml(cells, false)).join('') + '</tbody>';
 
-  const st = ['table-layout:fixed'];
-  const wPct = Math.min(100, tW / ctx.W * 100);
-  st.push(`width:${wPct.toFixed(1)}%`);
+  const st = ['table-layout:' + (useLayout ? 'fixed' : 'auto')];
+  let offLPct = 0;
   const offL = tLeft - ctx.bodyLeft, offR = ctx.bodyRight - tRight;
-  if (wPct < 97) {
-    if (offL > 0.03 * ctx.W && Math.abs(offL - offR) < 0.04 * ctx.W) { st.push('margin-left:auto'); st.push('margin-right:auto'); }
-    else if (offL > 0.03 * ctx.W) st.push('margin-left:' + pct(offL, ctx));
+  const rawWPct = Math.min(100, tW / ctx.W * 100);
+  if (rawWPct < 97) {
+    if (offL > 0.03 * ctx.W && Math.abs(offL - offR) < 0.04 * ctx.W) {
+      st.push('margin-left:auto', 'margin-right:auto');
+    } else if (offL > 0.03 * ctx.W) {
+      offLPct = Math.max(0, Math.min(40, offL / ctx.W * 100));
+      st.push('margin-left:' + offLPct.toFixed(2) + '%');
+    }
   }
-  const tH = median(all.map(c => c.h)), ratio = tH / ctx.bodyH;
-  if (Math.abs(ratio - 0.875) > 0.05) st.push(`font-size:${ratio.toFixed(2)}em`);
+  const wPct = Math.min(rawWPct, Math.max(20, 100 - offLPct));
+  st.push(`width:${wPct.toFixed(1)}%`);
+
+  const tH = median(all.map(c => c.h)), ratio = Math.max(0.78, Math.min(1.05, tH / ctx.bodyH));
+  if (Math.abs(ratio - 0.88) > 0.04) st.push(`font-size:${ratio.toFixed(2)}em`);
   st.push('margin-top:0');
-  const g = gapStyle(tb, next, medGap || ctx.leading, tH); if (g) st.push(g);
+  const g = gapStyle(tb, next, splitThresh || ctx.leading, tH); if (g) st.push(g);
   return `<table${S(st)}>${html}</table>`;
 }
 
@@ -1071,9 +1786,9 @@ function imageHtml(b, ctx, S, next) {
   return `<p${S(st)}><img src="${b.src}" alt="" style="width:${wp.toFixed(1)}%;height:auto"></p>`;
 }
 
-function fallbackCtx(view) {        // página sem texto (escaneada): margens de 10% e corpo padrão
+function fallbackCtx(view) {
   const pageW = view[2] - view[0];
-  return { W: pageW * 0.8, bodyLeft: view[0] + pageW * 0.1, bodyRight: view[2] - pageW * 0.1, bodyH: 11, leading: 14, pageW };
+  return { W: pageW * 0.8, bodyLeft: view[0] + pageW * 0.1, bodyRight: view[2] - pageW * 0.1, bodyH: 10, leading: 13, pageW };
 }
 
 /* ---------- montagem do HTML de uma página ---------- */
@@ -1082,7 +1797,27 @@ function pageToHtml(pg, useLayout, useImages) {
   const imgs = useImages === false ? [] : (pg.images || []);
   if (!rows.length && !imgs.length) return '';
   const ctx = rows.length ? buildCtx({ rows, view: pg.view }) : fallbackCtx(pg.view);
-  const blocks = rows.length ? buildBlocks(rows, ctx) : [];
+  const blocks = rows.length ? buildBlocks(rows, ctx, pg.grid) : [];
+
+  // associa linhas horizontais decorativas (ex.: barra sob título principal) ao bloco imediatamente acima
+  const tblRanges = blocks.filter(b => b.type === 'table').map(t => ({
+    top: t.rows[0].y + t.rows[0].h + 15,
+    bot: t.rows[t.rows.length - 1].y - 15
+  }));
+  const standAloneH = ((pg.grid && pg.grid.hLines) || []).filter(h =>
+    (h.x1 - h.x0) >= ctx.W * 0.5 &&
+    !tblRanges.some(tr => h.y <= tr.top && h.y >= tr.bot)
+  );
+  standAloneH.forEach(hl => {
+    let best = null, bestDist = 24;
+    blocks.forEach(b => {
+      if (b.type !== 'para') return;
+      const d = lastY(b) - hl.y;
+      if (d >= -4 && d <= bestDist) { best = b; bestDist = d; }
+    });
+    if (best) best.ruleBelow = { color: hl.color || '#1d3557', thickness: Math.max(1.5, Math.min(4, hl.thick || 2)) };
+  });
+
   imgs.slice().sort((a, b) => b.top - a.top).forEach(im => {
     const blk = { type: 'image', ...im };
     const k = blocks.findIndex(b => firstY(b) < im.top - 1);
@@ -1094,7 +1829,7 @@ function pageToHtml(pg, useLayout, useImages) {
   while (i < blocks.length) {
     const b = blocks[i], next = blocks[i + 1];
     if (b.type === 'image') { out.push(imageHtml(b, ctx, S, next)); i++; continue; }
-    if (b.type === 'table') { out.push(tableHtml(b, ctx, S, next)); i++; continue; }
+    if (b.type === 'table') { out.push(tableHtml(b, ctx, S, next, useLayout, pg.grid)); i++; continue; }
     if (b.kind === 'li') {
       const group = [b]; let j = i + 1;
       while (j < blocks.length && blocks[j].type === 'para' && blocks[j].kind === 'li' && blocks[j].listType === b.listType) { group.push(blocks[j]); j++; }
@@ -1105,10 +1840,43 @@ function pageToHtml(pg, useLayout, useImages) {
   return out.join('\n');
 }
 
-/* --------Marcar ---------- */
-const BLOCK_9X = `
-<h2>(VALIDAR ESTA INFORMAÇÃO)</h2>
-`;
+/* ---------- une tabelas contínuas que quebraram entre páginas do PDF ---------- */
+function mergeSplitPageTables() {
+  const seps = Array.from(editor.querySelectorAll(':scope > hr.page-sep'));
+  seps.forEach(sep => {
+    const prev = sep.previousElementSibling;
+    const next = sep.nextElementSibling;
+    if (!prev || !next || prev.tagName !== 'TABLE' || next.tagName !== 'TABLE') return;
+    if (totalCols(prev) !== totalCols(next)) return;
+    const h1 = prev.querySelector(':scope > thead');
+    if (!h1) return;
+    const norm = el => el.textContent.replace(/\s+/g, ' ').trim();
+    const h1Txt = norm(h1);
+    const h2 = next.querySelector(':scope > thead');
+    const tb2 = next.querySelector(':scope > tbody');
+    const firstBodyRow = tb2 ? tb2.querySelector('tr') : null;
+
+    let skipFirstBodyRow = false;
+    if (h2 && norm(h2) === h1Txt) {
+      skipFirstBodyRow = false;
+    } else if (!h2 && firstBodyRow && norm(firstBodyRow) === h1Txt) {
+      skipFirstBodyRow = true;
+    } else {
+      return;
+    }
+
+    const tb1 = prev.querySelector(':scope > tbody') || prev.appendChild(document.createElement('tbody'));
+    if (tb2) {
+      if (skipFirstBodyRow && tb2.firstElementChild) tb2.firstElementChild.remove();
+      while (tb2.firstChild) tb1.appendChild(tb2.firstChild);
+    }
+    next.remove();
+    sep.remove();
+  });
+}
+
+/* -------- Marcar ---------- */
+const BLOCK_9X = `<h2>(VALIDAR ESTA INFORMAÇÃO)</h2>`;
 
 /* ---------- eventos ---------- */
 let lastPages = null;
@@ -1116,9 +1884,12 @@ function renderPages() {
   if (!lastPages) return;
   const useLayout = document.getElementById('useLayout').checked, useImages = document.getElementById('useImages').checked;
   editor.innerHTML = lastPages.map((pg, i) => (i ? '<hr class="page-sep">' : '') + pageToHtml(pg, useLayout, useImages)).join('\n');
+  mergeSplitPageTables();
   setSelImg(null);
   attachColumnHandles();
+  applyDocTypography();
   updatePrintStyles();
+  updateContextBar();
 }
 function syncPageControls() {
   document.getElementById('pageSize').value = PAGE_SIZES[pageCfg.size] ? pageCfg.size : 'A4';
@@ -1134,20 +1905,29 @@ document.getElementById('file').addEventListener('change', async e => {
     lastPages = await extract(await f.arrayBuffer());
     const det = detectPage(lastPages[0].view);
     if (PAGE_SIZES[det.size]) { pageCfg.size = det.size; pageCfg.landscape = det.landscape; }
-    try {   // margens laterais pela área que o texto ocupa na 1ª página com conteúdo
-      const pg0 = lastPages.find(x => x.rows.length);
-      if (pg0) {
-        const c0 = buildCtx(pg0), v = pg0.view;
-        const clampMM = x => Math.round(Math.min(40, Math.max(8, x * PT_MM)));
-        pageCfg.left = clampMM(c0.bodyLeft - v[0]);
-        pageCfg.right = clampMM(v[2] - c0.bodyRight);
+    try {
+      const contentPages = lastPages.filter(x => x.rows.length);
+      if (contentPages.length) {
+        const pg0 = contentPages[0], c0 = buildCtx(pg0), v = pg0.view;
+        const clampMM = (x, lo, hi) => Math.round(Math.min(hi, Math.max(lo, x * PT_MM)));
+        pageCfg.left = clampMM(c0.bodyLeft - v[0], 8, 35);
+        pageCfg.right = clampMM(v[2] - c0.bodyRight, 8, 35);
+        const minTop = Math.min(...contentPages.map(p => p.view[3] - (p.rows[0].y + p.rows[0].h)));
+        const minBot = Math.min(...contentPages.map(p => p.rows[p.rows.length - 1].y - p.view[1]));
+        pageCfg.top = clampMM(minTop, 10, 28);
+        pageCfg.bottom = clampMM(minBot, 10, 28);
+        const bodySizes = contentPages.map(p => buildCtx(p).bodyH).filter(Boolean);
+        docTypo.family = lastPages.fontFamily || 'sans';
+        docTypo.bodyPt = Math.max(9, Math.min(12.5, median(bodySizes) || 10));
       }
-    } catch (e2) { /* mantém as margens atuais */ }
-    syncPageControls(); updatePrintStyles();
+    } catch (e2) {}
+    syncPageControls(); applyDocTypography(); updatePrintStyles();
     renderPages();
-    setStatus(`ok — ${lastPages.length} páginas (${det.size}${det.landscape ? ' paisagem' : ''})`);
+    setStatus(`ok — ${lastPages.length} pág. (${det.size}, ${docTypo.family}, ${docTypo.bodyPt.toFixed(1)}pt)`);
   } catch (err) { console.error(err); setStatus('erro: ' + err.message); }
+  e.target.value = '';
 });
+
 ['useLayout', 'useImages'].forEach(id => document.getElementById(id).addEventListener('change', () => {
   const el = document.getElementById(id);
   if (lastPages && confirm('Reaplicar a leitura do PDF? Edições manuais no editor serão substituídas.')) renderPages();
@@ -1158,7 +1938,7 @@ document.getElementById('pageOri').addEventListener('change', e => { pageCfg.lan
 
 document.getElementById('btnBlock').addEventListener('click', () => insertHtmlAtCursor(BLOCK_9X));
 document.getElementById('btnTable').addEventListener('click', () => insertHtmlAtCursor(
-  '<table><thead><tr><th>Coluna A</th><th>Coluna B</th></tr></thead><tbody><tr><td>—</td><td>—</td></tr></tbody></table><p><br></p>'
+  '<table style="table-layout:fixed;width:100%"><colgroup><col style="width:50%"><col style="width:50%"></colgroup><thead><tr><th>Coluna A</th><th>Coluna B</th></tr></thead><tbody><tr><td>—</td><td>—</td></tr></tbody></table><p><br></p>'
 ));
 
 document.getElementById('cmdBold').addEventListener('click', () => { editor.focus(); document.execCommand('bold'); });
@@ -1178,17 +1958,38 @@ document.getElementById('applyParagraph').addEventListener('click', applyParagra
 
 document.getElementById('applyCol').addEventListener('click', () => {
   const v = parseFloat(document.getElementById('colW').value);
-  if (!isNaN(v) && v > 0 && v <= 100) applyColWidth(v);
+  if (!isNaN(v) && v >= 5 && v <= 100) applyColWidth(v);
 });
 document.getElementById('applyRow').addEventListener('click', () => {
   const v = parseFloat(document.getElementById('rowH').value);
   if (!isNaN(v) && v > 0) applyRowHeight(v);
 });
+document.getElementById('tAutoWidth').addEventListener('click', () => {
+  const cell = getCurrentCell(); if (!cell) return;
+  const table = cell.closest('table');
+  const isAuto = table.style.tableLayout === 'auto';
+  if (isAuto) {
+    ensureColgroup(table);
+    table.style.tableLayout = 'fixed';
+    setStatus('largura fixa restaurada');
+  } else {
+    const cg = table.querySelector(':scope > colgroup');
+    if (cg) cg.remove();
+    table.querySelectorAll('th, td').forEach(c => { c.style.width = ''; });
+    table.style.tableLayout = 'auto';
+    table.style.width = '100%';
+    setStatus('largura automática ativada');
+  }
+});
 
 ['pageNums','hdrOn','ftrOn'].forEach(id =>
   document.getElementById(id).addEventListener('change', updatePrintStyles));
 
-document.getElementById('btnPrint').addEventListener('click', () => { if (typeof setSelImg === 'function') setSelImg(null); updatePrintStyles(); window.print(); });
+document.getElementById('btnPrint').addEventListener('click', () => {
+  if (typeof setSelImg === 'function') setSelImg(null);
+  updatePrintStyles();
+  window.print();
+});
 
 document.getElementById('btnSave').addEventListener('click', () => {
   const clone = editor.cloneNode(true);
@@ -1198,23 +1999,24 @@ document.getElementById('btnSave').addEventListener('click', () => {
   const ftrHTML = ftrEl.style.display === 'none' ? '' : ftrEl.outerHTML;
   const wmT = document.getElementById('wmText').value.trim();
   const wmHTML = wmT ? `<div style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;font:700 110px system-ui,sans-serif;color:rgba(0,0,0,.07);transform:rotate(-30deg);white-space:nowrap">${esc(wmT)}</div>` : '';
-  const html = `<!doctype html><meta charset="utf-8"><title>D+1 v3.10</title>
-    <style>${document.getElementById('dynamicPrintCSS').textContent}body{font-family:Georgia,serif;max-width:860px;margin:2em auto;line-height:1.55}table{border-collapse:collapse;width:100%}th,td{border:1px solid #d0d0d0;padding:7px 9px;vertical-align:top}th{background:#f2f2ef}img{max-width:100%;height:auto}</style>
+  const mode = document.getElementById('docFont').value;
+  const stack = (mode === 'auto' ? docTypo.family : mode) === 'serif' ? FONT_SERIF : FONT_SANS;
+  const html = `<!doctype html><meta charset="utf-8"><title>Documento editado</title>
+    <style>${document.getElementById('dynamicPrintCSS').textContent}body{font-family:${stack};font-size:${docTypo.bodyPt.toFixed(1)}pt;max-width:860px;margin:2em auto;line-height:1.42}table{border-collapse:collapse;width:100%;max-width:100%;table-layout:fixed}th,td{border:1px solid #cbd5e1;padding:5px 7px;vertical-align:top;overflow-wrap:break-word;word-wrap:break-word;-webkit-print-color-adjust:exact;print-color-adjust:exact}th{background:#f2f2ef}img{max-width:100%;height:auto}.d1-cover{page:cover;break-after:page}</style>
     ${wmHTML}${hdrHTML}${clone.innerHTML}${ftrHTML}`;
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
-  a.download = 'D+1_v3.10_editado.html';
+  a.download = 'documento_editado.html';
   a.click();
 });
 
 document.getElementById('btnClear').addEventListener('click', () => {
   if (confirm('Limpar o editor?')) {
     editor.innerHTML = ''; hdrEl.innerHTML = ''; ftrEl.innerHTML = ''; lastPages = null;
-    try { localStorage.removeItem(AS_KEY); } catch (e) { /* ignora */ }
-    updatePrintStyles(); setStatus('pronto');
+    try { localStorage.removeItem(AS_KEY); } catch (e) {}
+    updatePrintStyles(); updateContextBar(); setStatus('pronto');
   }
 });
-
 
 /* ---------- desfazer/refazer, estilos de bloco, listas ---------- */
 document.getElementById('cmdUndo').addEventListener('click', () => { editor.focus(); document.execCommand('undo'); });
@@ -1231,34 +2033,20 @@ document.getElementById('blockStyle').addEventListener('change', e => {
 });
 
 /* ---------- tabela: linhas, colunas, cor de célula ---------- */
-const cellsOf = tr => Array.from(tr.children).filter(c => /^(TD|TH)$/.test(c.nodeName));
-const spanOf = c => c.colSpan || 1;
-function colStart(cell) {
-  let s = 0;
-  for (const c of cellsOf(cell.parentElement)) { if (c === cell) break; s += spanOf(c); }
-  return s;
-}
-function totalCols(table) {
-  let m = 0;
-  table.querySelectorAll('tr').forEach(tr => { m = Math.max(m, cellsOf(tr).reduce((a, c) => a + spanOf(c), 0)); });
-  return m;
-}
 function newCellFor(tr) {
   const c = document.createElement(tr.parentElement.nodeName === 'THEAD' ? 'th' : 'td');
   c.innerHTML = '<br>';
   return c;
 }
 function fixColumnWidths(table) {
-  const cg = table.querySelector('colgroup');
-  let els = cg ? Array.from(cg.children) : null;
-  if (!els) { const fr = table.querySelector('tr'); els = fr ? cellsOf(fr) : []; }
+  const cg = table.querySelector(':scope > colgroup');
+  if (!cg) return;
+  const els = Array.from(cg.children);
   if (!els.length) return;
-  const isPct = e => /%$/.test(e.style.width || '');
-  if (!els.some(isPct) && table.style.tableLayout !== 'fixed') return;   // layout automático: o navegador resolve
-  let ws = els.map(e => isPct(e) ? parseFloat(e.style.width) : NaN);
+  let ws = els.map(e => /%$/.test(e.style.width || '') ? parseFloat(e.style.width) : NaN);
   const known = ws.filter(w => !isNaN(w));
   const avg = known.length ? known.reduce((a, b) => a + b, 0) / known.length : 100 / els.length;
-  ws = ws.map(w => isNaN(w) ? avg : w);
+  ws = ws.map(w => isNaN(w) ? avg : Math.max(4, w));
   const tot = ws.reduce((a, b) => a + b, 0) || 100;
   els.forEach((e, i) => { e.style.width = (ws[i] / tot * 100).toFixed(2) + '%'; });
 }
@@ -1276,14 +2064,14 @@ function tblInsertCol(after) {
     }
     if (!done) tr.appendChild(newCellFor(tr));
   });
-  const cg = table.querySelector('colgroup');
+  const cg = table.querySelector(':scope > colgroup');
   if (cg) { const col = document.createElement('col'); if (t >= cg.children.length) cg.appendChild(col); else cg.insertBefore(col, cg.children[t]); }
   fixColumnWidths(table); attachColumnHandles(); setStatus('coluna inserida');
 }
 function tblDelCol() {
   const cell = getCurrentCell(); if (!cell) { setStatus('clique numa célula primeiro'); return; }
   const table = cell.closest('table'), g = colStart(cell);
-  if (totalCols(table) <= 1) { table.remove(); setStatus('tabela removida'); return; }
+  if (totalCols(table) <= 1) { table.remove(); updateContextBar(); setStatus('tabela removida'); return; }
   table.querySelectorAll('tr').forEach(tr => {
     let pos = 0;
     for (const c of cellsOf(tr)) {
@@ -1292,9 +2080,9 @@ function tblDelCol() {
       pos += sp;
     }
   });
-  const cg = table.querySelector('colgroup');
+  const cg = table.querySelector(':scope > colgroup');
   if (cg && cg.children[g]) cg.children[g].remove();
-  fixColumnWidths(table); attachColumnHandles(); setStatus('coluna excluída');
+  fixColumnWidths(table); attachColumnHandles(); updateContextBar(); setStatus('coluna excluída');
 }
 function tblInsertRow(after) {
   const cell = getCurrentCell(); if (!cell) { setStatus('clique numa célula primeiro'); return; }
@@ -1320,6 +2108,7 @@ function tblDelRow() {
   tr.remove();
   if (!table.querySelector('tr')) table.remove();
   else { if (!sect.children.length && sect !== table) sect.remove(); attachColumnHandles(); }
+  updateContextBar();
   setStatus('linha excluída');
 }
 document.getElementById('tRowUp').addEventListener('click', () => tblInsertRow(false));
@@ -1367,13 +2156,13 @@ function markCover() {
   while (end.nextSibling && !isSep(end.nextSibling)) end = end.nextSibling;
   const sec = document.createElement('section');
   sec.className = 'd1-cover';
-  const before = start.previousSibling;                 // separador antes do bloco (se houver)
+  const before = start.previousSibling;
   editor.insertBefore(sec, start);
   let cur = start;
   while (cur) { const nx = cur === end ? null : cur.nextSibling; sec.appendChild(cur); cur = nx; }
-  if (isSep(sec.nextSibling)) sec.nextSibling.remove();  // o fim da capa já quebra a página
+  if (isSep(sec.nextSibling)) sec.nextSibling.remove();
   if (before && isSep(before)) before.remove();
-  if (sec !== editor.firstChild) editor.insertBefore(sec, editor.firstChild);   // a capa vai para o início
+  if (sec !== editor.firstChild) editor.insertBefore(sec, editor.firstChild);
   attachColumnHandles(); updatePrintStyles(); setStatus('página marcada como capa');
 }
 function removeCover() {
@@ -1381,7 +2170,6 @@ function removeCover() {
   if (!sec) { setStatus('não há capa'); return; }
   const frag = document.createDocumentFragment();
   while (sec.firstChild) frag.appendChild(sec.firstChild);
-  const hasMore = !!sec.nextSibling;
   sec.replaceWith(frag);
   updatePrintStyles(); setStatus('capa removida (conteúdo mantido)');
 }
@@ -1409,50 +2197,51 @@ function snapshot() {
   clone.querySelectorAll('.col-resize').forEach(el => el.remove());
   clone.querySelectorAll('.d1-sel').forEach(el => el.classList.remove('d1-sel'));
   const opts = {}; OPT_IDS.forEach(id => opts[id] = document.getElementById(id).checked);
-  return { html: clone.innerHTML, hdr: hdrEl.innerHTML, ftr: ftrEl.innerHTML, cfg: pageCfg,
-           wm: document.getElementById('wmText').value, opts, t: Date.now() };
+  return { html: clone.innerHTML, hdr: hdrEl.innerHTML, ftr: ftrEl.innerHTML, cfg: pageCfg, typo: docTypo,
+           docFont: document.getElementById('docFont').value, wm: document.getElementById('wmText').value, opts, t: Date.now() };
 }
 let asTimer = null;
 function scheduleSave() {
   clearTimeout(asTimer);
   asTimer = setTimeout(() => {
-    if (!editor.textContent.trim() && !editor.querySelector('table,img')) return;   // nunca sobrescreve com vazio
+    if (!editor.textContent.trim() && !editor.querySelector('table,img')) return;
     try {
       localStorage.setItem(AS_KEY, JSON.stringify(snapshot()));
       setStatus('autosave ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }));
-    } catch (e) { setStatus('autosave indisponível (espaço do navegador cheio, por causa das imagens) — use Salvar HTML'); }
+    } catch (e) { setStatus('autosave cheio (muitas imagens) — use Salvar HTML'); }
   }, 1500);
 }
 function loadSnapshot(d) {
   editor.innerHTML = d.html || '';
   hdrEl.innerHTML = d.hdr || ''; ftrEl.innerHTML = d.ftr || '';
   Object.assign(pageCfg, d.cfg || {});
+  if (d.typo) Object.assign(docTypo, d.typo);
+  if (d.docFont) document.getElementById('docFont').value = d.docFont;
   OPT_IDS.forEach(id => { if (d.opts && id in d.opts) document.getElementById(id).checked = !!d.opts[id]; });
   document.getElementById('wmText').value = d.wm || '';
   lastPages = null;
-  syncPageControls(); attachColumnHandles(); updatePrintStyles(); updateWatermark();
+  syncPageControls(); applyDocTypography(); attachColumnHandles(); updatePrintStyles(); updateWatermark(); updateContextBar();
 }
 new MutationObserver(scheduleSave).observe(editor, { childList: true, subtree: true, characterData: true, attributes: true });
-new MutationObserver(() => updatePrintStyles()).observe(editor, { childList: true });   // capa apagada à mão
+new MutationObserver(() => updatePrintStyles()).observe(editor, { childList: true });
 [hdrEl, ftrEl].forEach(el => el.addEventListener('input', scheduleSave));
-['pageSize', 'pageOri', 'wmText', 'mT', 'mR', 'mB', 'mL', ...OPT_IDS].forEach(id =>
+['pageSize', 'pageOri', 'docFont', 'wmText', 'mT', 'mR', 'mB', 'mL', ...OPT_IDS].forEach(id =>
   document.getElementById(id).addEventListener('change', scheduleSave));
 document.getElementById('wmText').addEventListener('input', scheduleSave);
 (function offerRestore() {
   try {
     const raw = localStorage.getItem(AS_KEY); if (!raw) return;
     const d = JSON.parse(raw), btn = document.getElementById('btnRestore');
-    btn.textContent = 'Recuperar autosave (' + new Date(d.t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + ')';
+    btn.textContent = 'Recuperar (' + new Date(d.t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + ')';
     btn.style.display = '';
     btn.addEventListener('click', () => { loadSnapshot(d); btn.style.display = 'none'; setStatus('autosave recuperado'); });
-  } catch (e) { /* ignora */ }
+  } catch (e) {}
 })();
-
 
 /* ---------- imagens: inserir, colar, arrastar, redimensionar ---------- */
 let selImg = null;
 const imgHandle = document.getElementById('imgHandle');
-function baseW(img) {                     // largura de referência do % = área útil do bloco que contém a imagem
+function baseW(img) {
   const par = img.parentElement || editor, cs = getComputedStyle(par);
   return Math.max(1, par.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight));
 }
@@ -1469,9 +2258,9 @@ function syncImgW() {
 function setSelImg(img) {
   if (selImg && selImg !== img) selImg.classList.remove('d1-sel');
   selImg = img || null;
-  document.getElementById('imgTools').style.display = selImg ? 'inline-flex' : 'none';
   if (selImg) { selImg.classList.add('d1-sel'); syncImgW(); }
   placeHandle();
+  updateContextBar();
 }
 editor.addEventListener('click', e => {
   if (e.target.tagName === 'IMG') {
@@ -1518,7 +2307,7 @@ editor.addEventListener('keydown', e => {
   if (selImg && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); deleteSelImg(); }
 });
 
-function shrinkDataUrl(file, url) {       // reduz imagens grandes para caber no autosave e no HTML salvo
+function shrinkDataUrl(file, url) {
   return new Promise(res => {
     if (/svg/.test(file.type)) return res(url);
     const im = new Image();
@@ -1590,12 +2379,13 @@ editor.addEventListener('drop', e => {
   try {
     const r = document.caretRangeFromPoint ? document.caretRangeFromPoint(e.clientX, e.clientY) : null;
     if (r) { const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r); }
-  } catch (err) { /* insere pelo cursor atual */ }
+  } catch (err) {}
   insertImageFiles(fs);
 });
 
 /* inicializa */
 syncPageControls();
+applyDocTypography();
 updatePrintStyles();
 updateWatermark();
 </script>
