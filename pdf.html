@@ -540,9 +540,16 @@
       </div>
 
       <div class="group">
-        <span class="lbl">Fundo célula:</span>
-        <input type="color" id="cellBg" value="#f2f2ef" title="Cor de fundo da célula">
-        <button id="cellBgClear" title="Remover cor de fundo" onmousedown="event.preventDefault()">∅</button>
+        <span class="lbl">Cabeçalho:</span>
+        <input type="color" id="hdrBg" value="#1d3557" title="Cor de fundo do cabeçalho da tabela">
+        <button id="hdrBgApply" title="Aplicar cor ao cabeçalho inteiro" onmousedown="event.preventDefault()">✓</button>
+        <button id="hdrBgClear" title="Restaurar fundo padrão do cabeçalho" onmousedown="event.preventDefault()">∅</button>
+      </div>
+
+      <div class="group">
+        <span class="lbl">Célula:</span>
+        <input type="color" id="cellBg" value="#f2f2ef" title="Cor de fundo da célula atual">
+        <button id="cellBgClear" title="Remover cor de fundo da célula" onmousedown="event.preventDefault()">∅</button>
       </div>
     </div>
 
@@ -2117,11 +2124,35 @@ document.getElementById('tColLeft').addEventListener('click', () => tblInsertCol
 document.getElementById('tColRight').addEventListener('click', () => tblInsertCol(true));
 document.getElementById('tDelRow').addEventListener('click', tblDelRow);
 document.getElementById('tDelCol').addEventListener('click', tblDelCol);
+function applyHeaderBg(color) {
+  const cell = getCurrentCell();
+  if (!cell) { setStatus('clique numa célula da tabela primeiro'); return; }
+  const table = cell.closest('table');
+  const head = table.querySelector(':scope > thead');
+  const targets = head
+    ? Array.from(head.querySelectorAll('th, td'))
+    : (table.querySelector('tr') ? cellsOf(table.querySelector('tr')) : []);
+  const isDark = color && hexLum(color) < 0.48;
+  targets.forEach(c => {
+    c.style.backgroundColor = color || '';
+    c.style.color = color ? (isDark ? '#ffffff' : '#1a1a1a') : '';
+  });
+  setStatus(color ? 'cor do cabeçalho atualizada' : 'cabeçalho restaurado');
+}
+
+document.getElementById('hdrBg').addEventListener('input', e => applyHeaderBg(e.target.value));
+document.getElementById('hdrBgApply').addEventListener('click', () => applyHeaderBg(document.getElementById('hdrBg').value));
+document.getElementById('hdrBgClear').addEventListener('click', () => applyHeaderBg(''));
+
 document.getElementById('cellBg').addEventListener('input', e => {
-  const c = getCurrentCell(); if (c) c.style.backgroundColor = e.target.value; else setStatus('clique numa célula primeiro');
+  const c = getCurrentCell();
+  if (!c) { setStatus('clique numa célula primeiro'); return; }
+  c.style.backgroundColor = e.target.value;
+  c.style.color = hexLum(e.target.value) < 0.48 ? '#ffffff' : '';
 });
 document.getElementById('cellBgClear').addEventListener('click', () => {
-  const c = getCurrentCell(); if (c) c.style.backgroundColor = '';
+  const c = getCurrentCell();
+  if (c) { c.style.backgroundColor = ''; c.style.color = ''; }
 });
 
 /* ---------- capa ---------- */
