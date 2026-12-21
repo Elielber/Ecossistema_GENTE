@@ -8,6 +8,9 @@
   <!-- Bibliotecas para interpretar Markdown (Marked) e sanitizar HTML (DOMPurify) -->
   <script src="https://cdn.jsdelivr.net/npm/marked/lib/marked.umd.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
+  <!-- KaTeX para fórmulas matemáticas -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 
   <style>
     :root {
@@ -193,6 +196,12 @@
       background-color: #fcfdfe;
     }
 
+    /* Fórmulas em bloco muito largas rolam na tela em vez de estourar o layout */
+    .katex-display {
+      overflow-x: auto;
+      overflow-y: hidden;
+    }
+
     /* Responsividade para telas menores */
     @media (max-width: 768px) {
       .container {
@@ -257,6 +266,18 @@
         -webkit-print-color-adjust: exact;
         print-color-adjust: exact;
       }
+
+      /* Fórmulas: não quebrar no meio e manter cores */
+      .katex-display {
+        break-inside: avoid;
+        page-break-inside: avoid;
+        overflow: visible;
+      }
+
+      .katex {
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
     }
   </style>
 </head>
@@ -274,7 +295,7 @@
 
   <main class="container">
     <section class="editor-pane">
-      <textarea id="markdownInput" placeholder="Cole ou digite seu texto em Markdown aqui..."></textarea>
+      <textarea id="markdownInput" placeholder="Cole ou digite seu texto em Markdown aqui... Fórmulas: $E = mc^2$ (em linha) ou $$ ... $$ (em bloco)"></textarea>
     </section>
 
     <section class="preview-pane">
@@ -287,14 +308,15 @@
     const previewEl = document.getElementById('preview');
     const fileInputEl = document.getElementById('fileInput');
 
-    // Exemplo inicial para demonstrar textos e tabelas
+    // Exemplo inicial (atenção: dentro do template string, cada \ do LaTeX é escrito como \\)
     const textoExemplo = `# Relatório de Exemplo
 
-Este é um documento gerado em **Markdown** com suporte a *formatação de texto*, listas e tabelas.
+Este é um documento gerado em **Markdown** com suporte a *formatação de texto*, listas, tabelas e fórmulas matemáticas.
 
 ## Resumo de Atividades
 - [x] Interpretação de textos e listas
 - [x] Suporte a tabelas alinhadas
+- [x] Fórmulas matemáticas com KaTeX
 - [x] Layout exclusivo para impressão ou exportação em PDF
 
 > **Dica:** Ao clicar em "Imprimir / Salvar PDF", a barra superior e o painel esquerdo somem automaticamente da folha!
@@ -307,15 +329,57 @@ Este é um documento gerado em **Markdown** com suporte a *formatação de texto
 | Domínio (.com.br) | Registro | 1 | R$ 40,00 |
 | Certificado SSL | Segurança | 1 | R$ 0,00 |
 | **Total** | — | **4** | **R$ 490,00** |
+
+## Fórmulas
+
+Em linha: a energia é $E = mc^2$ e a média é $\\bar{x} = \\frac{1}{n}\\sum_{i=1}^{n} x_i$.
+
+Em bloco:
+
+$$
+x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}
+$$
+
+$$
+\\int_{0}^{\\infty} e^{-x^2}\\,dx = \\frac{\\sqrt{\\pi}}{2}
+$$
 `;
 
-    // Função que converte o Markdown e renderiza com segurança
+    // Converte Markdown + fórmulas e renderiza com segurança
     function renderizarMarkdown() {
-      const texto = inputEl.value;
-      // marked.parse já interpreta GFM (tabelas, listas de tarefas, etc.) por padrão
-      const htmlBruto = marked.parse(texto);
-      // DOMPurify previne execução de scripts maliciosos caso cole algo externo
-      previewEl.innerHTML = DOMPurify.sanitize(htmlBruto);
+      let texto = inputEl.value;
+      const formulas = [];
+
+      // Guarda a fórmula e deixa um marcador no lugar (protege do Markdown)
+      const guardar = (tex, modoBloco) => {
+        formulas.push({ tex, modoBloco });
+        return `@@FORMULA${formulas.length - 1}@@`;
+      };
+
+      // 1) Fórmulas em bloco: $$ ... $$  e  \[ ... \]
+      texto = texto.replace(/\$\$([\s\S]+?)\$\$/g, (_, t) => guardar(t, true));
+      texto = texto.replace(/\\\[([\s\S]+?)\\\]/g, (_, t) => guardar(t, true));
+
+      // 2) Fórmulas em linha: \( ... \)  e  $ ... $
+      //    O $...$ exige que não haja espaço após a abertura nem antes do fechamento,
+      //    e que o fechamento não seja seguido de dígito (evita confundir "R$ 450 ... R$ 40").
+      texto = texto.replace(/\\\(([\s\S]+?)\\\)/g, (_, t) => guardar(t, false));
+      texto = texto.replace(/(?<![\\$])\$(?!\s)([^$\n]+?)(?<!\s)\$(?!\d)/g, (_, t) => guardar(t, false));
+
+      // 3) Markdown normal + sanitização
+      let html = DOMPurify.sanitize(marked.parse(texto));
+
+      // 4) Devolve as fórmulas já renderizadas pelo KaTeX
+      //    (depois do DOMPurify, que removeria as classes/spans gerados pelo KaTeX)
+      html = html.replace(/@@FORMULA(\d+)@@/g, (_, i) => {
+        const { tex, modoBloco } = formulas[Number(i)];
+        return katex.renderToString(tex, {
+          displayMode: modoBloco,
+          throwOnError: false // fórmula inválida aparece em vermelho, sem quebrar a página
+        });
+      });
+
+      previewEl.innerHTML = html;
     }
 
     function limparEditor() {
