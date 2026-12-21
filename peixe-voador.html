@@ -4,50 +4,63 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Peixe-Voador: Causalidade e Visão Sistêmica</title>
-	<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🐠</text></svg>">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🐠</text></svg>">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-    
+
     <style>
         @media print {
-    /* Oculta tudo que é interface de controle, cabeçalhos de app e barras */
-    header, 
-    #control-panel, 
-    #gente-comm-module, 
-    button, 
-    input, 
-    .no-print {
-        display: none !important;
-    }
+            header,
+            #control-panel,
+            #gente-comm-module,
+            button,
+            input,
+            .no-print {
+                display: none !important;
+            }
 
-    /* Expande a área de conteúdo para ocupar toda a folha */
-    body, html {
-        background-color: #ffffff !important;
-        color: #000000 !important;
-        width: 100% !important;
-        height: auto !important;
-        overflow: visible !important;
-    }
+            body, html {
+                background-color: #ffffff !important;
+                color: #000000 !important;
+                width: 100% !important;
+                height: auto !important;
+                overflow: visible !important;
+            }
 
-    #ferramenta-app, main, #diagram-scroll-area, #pdf-content {
-        display: block !important;
-        position: static !important;
-        overflow: visible !important;
-        width: 100% !important;
-        height: auto !important;
-        padding: 0 !important;
-        margin: 0 !important;
-    }
+            #ferramenta-app, main, #diagram-scroll-area, #pdf-content {
+                display: block !important;
+                position: static !important;
+                overflow: visible !important;
+                width: 100% !important;
+                height: auto !important;
+                padding: 0 !important;
+                margin: 0 !important;
+            }
 
-    /* Garante que o relatório e o diagrama fiquem bem dispostos */
-    #catwoe-report-area {
-        page-break-before: always; /* Joga o relatório para a página seguinte ou mantém limpo */
-        border: none !important;
-        box-shadow: none !important;
-    }
-}
+            #zoom-wrapper {
+                transform: none !important;
+                width: 100% !important;
+            }
+
+            #diagram-container {
+                width: 100% !important;
+                height: auto !important;
+                min-width: 0 !important;
+                min-height: 0 !important;
+            }
+
+            #svg-root {
+                width: 100% !important;
+                height: auto !important;
+            }
+
+            #catwoe-report-area {
+                page-break-before: always;
+                border: none !important;
+                box-shadow: none !important;
+            }
+        }
 
         :root {
             --color-m1-cinza-arcos: #787878;
@@ -56,31 +69,29 @@
             --color-texto-escuro: #1F1F1F;
         }
         body { font-family: 'Inter', sans-serif; background-color: #ffffff; color: var(--color-texto-escuro); }
-        
+
         /* --- Lógica de Transição Capa/App --- */
         #ferramenta-app { display: none; }
-        #ferramenta-app:target { display: block; }
+        #ferramenta-app:target { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
         body:has(#ferramenta-app:target) #capa-apresentacao { display: none; }
 
         .step-card { transition: transform 0.3s ease; border-top: 4px solid var(--color-m1-cinza-arcos); }
         .step-card:hover { transform: translateY(-5px); }
-		                       
+
         .custom-scrollbar::-webkit-scrollbar { width: 8px; height: 8px; }
         .custom-scrollbar::-webkit-scrollbar-track { background: #cbd5e1; }
         .custom-scrollbar::-webkit-scrollbar-thumb { background: #64748b; border-radius: 4px; }
 
-        .label-bg {
-            background-color: rgba(255, 255, 255, 0.95);
-            backdrop-filter: blur(2px);
-            padding: 2px 6px;
-            border-radius: 4px;
-        }
+        /* Controles interativos dentro do SVG (exibidos apenas no hover) */
+        .svg-item-actions { opacity: 0; transition: opacity 0.15s ease; }
+        .svg-item-group:hover .svg-item-actions { opacity: 1; }
+        .svg-item-group:hover text.svg-item-text { text-decoration: underline; }
     </style>
 </head>
 <body>
-	
+
 <div id="capa-apresentacao">
-	<header class="bg-white/80 backdrop-blur-lg sticky top-0 z-50 shadow-sm">
+    <header class="bg-white/80 backdrop-blur-lg sticky top-0 z-50 shadow-sm">
         <nav class="container mx-auto px-6 py-4 flex justify-between items-center">
             <div class="text-xl font-bold text-gray-800 flex items-center gap-2">
                 <span class="text-2xl">🐠</span> PEIXE-VOADOR
@@ -150,11 +161,11 @@
                     <div class="bg-white/10 p-6 rounded-2xl backdrop-blur-md border border-white/20">
                         <div class="text-center italic text-sm text-gray-300 mb-6">Estrutura de Causalidade</div>
                         <div class="relative w-full h-32 flex items-center">
-                             <div class="w-full h-1 bg-white/40 rounded-full"></div>
-                             <div class="absolute right-0 w-4 h-4 bg-[var(--color-m1-cinza-arcos)] rotate-45 border-t-2 border-r-2 border-white"></div>
-                             <div class="absolute top-0 left-1/4 w-1 h-16 bg-white/30 -rotate-45 origin-bottom"></div>
-                             <div class="absolute bottom-0 left-2/4 w-1 h-16 bg-white/30 rotate-45 origin-top"></div>
-                             <div class="absolute top-0 left-3/4 w-1 h-16 bg-white/30 -rotate-45 origin-bottom"></div>
+                            <div class="w-full h-1 bg-white/40 rounded-full"></div>
+                            <div class="absolute right-0 w-4 h-4 bg-[var(--color-m1-cinza-arcos)] rotate-45 border-t-2 border-r-2 border-white"></div>
+                            <div class="absolute top-0 left-1/4 w-1 h-16 bg-white/30 -rotate-45 origin-bottom"></div>
+                            <div class="absolute bottom-0 left-2/4 w-1 h-16 bg-white/30 rotate-45 origin-top"></div>
+                            <div class="absolute top-0 left-3/4 w-1 h-16 bg-white/30 -rotate-45 origin-bottom"></div>
                         </div>
                     </div>
                 </div>
@@ -198,28 +209,31 @@
             <p>Ecossistema GENTE • Gestão de Equipes do Negócio no Trabalho Efetivo</p>
         </div>
     </footer>
-    </div>
+</div>
 
 <div id="ferramenta-app">
 
-   <header class="bg-slate-900 text-white p-3 flex flex-col md:flex-row justify-between items-center shadow-md z-50 flex-shrink-0">
+    <header class="bg-slate-900 text-white p-3 flex flex-col md:flex-row justify-between items-center shadow-md z-50 flex-shrink-0">
         <div class="flex items-center gap-4">
-            <h1 class="text-xl font-bold tracking-tight">PEIXE VOADOR <span class="text-cyan-400 font-normal text-sm">| Linear Mode</span></h1>
+            <h1 class="text-xl font-bold tracking-tight">PEIXE VOADOR <span class="text-cyan-400 font-normal text-sm">| SVG Sistêmico</span></h1>
             <div class="hidden md:flex items-center gap-2 bg-slate-800 px-3 py-1 rounded-full border border-slate-700">
                 <span class="text-xs text-slate-400">Zoom</span>
-                <input type="range" id="zoom-slider" min="0.5" max="1.5" step="0.1" value="0.9" class="w-24 accent-cyan-500 cursor-pointer">
-                <span id="zoom-value" class="text-xs font-mono w-8">90%</span>
+                <input type="range" id="zoom-slider" min="0.3" max="1.5" step="0.1" value="0.7" class="w-24 accent-cyan-500 cursor-pointer">
+                <span id="zoom-value" class="text-xs font-mono w-9">70%</span>
             </div>
         </div>
-        
-        <div class="flex gap-2 mt-2 md:mt-0">
-		     <button onclick="openWizard()" class="bg-violet-600 hover:bg-violet-500 px-3 py-1.5 rounded text-xs font-bold text-white transition flex items-center gap-1 shadow border border-violet-400">
-    	        🧙‍♂️ Assistente
-    	    </button>
+
+        <div class="flex flex-wrap gap-2 mt-2 md:mt-0">
+            <button onclick="openWizard()" class="bg-violet-600 hover:bg-violet-500 px-3 py-1.5 rounded text-xs font-bold text-white transition flex items-center gap-1 shadow border border-violet-400">
+                🧙‍♂️ Assistente
+            </button>
+            <button onclick="exportSVG()" class="bg-sky-700 hover:bg-sky-600 px-3 py-1.5 rounded text-xs font-bold transition flex items-center gap-1 shadow">
+                ⬇️ SVG
+            </button>
             <button id="export-btn" class="bg-indigo-600 hover:bg-indigo-500 px-3 py-1.5 rounded text-xs font-bold transition flex items-center gap-1 shadow">
                 📷 Imagem HD
             </button>
-			<button onclick="exportarParaPDF()" class="bg-blue-700 hover:bg-blue-800 text-white font-bold px-3 py-1.5 rounded text-xs font-bold transition flex items-center gap-1 shadow">
+            <button onclick="exportarParaPDF()" class="bg-blue-700 hover:bg-blue-800 text-white font-bold px-3 py-1.5 rounded text-xs font-bold transition flex items-center gap-1 shadow">
                 🖨️ Relatório
             </button>
             <button onclick="checkBiasAndSave()" class="bg-cyan-700 hover:bg-cyan-600 px-3 py-1.5 rounded text-xs font-bold transition flex items-center gap-1 shadow">
@@ -233,10 +247,10 @@
     </header>
 
     <main class="flex flex-1 overflow-hidden">
-        
+
         <div id="control-panel" class="w-80 bg-slate-800 flex flex-col border-r border-slate-700 shadow-xl z-40 flex-shrink-0">
-            <div class="p-4 overflow-y-auto custom-scrollbar flex-1 flex flex-col gap-4">
-                
+            <div class="p-4 pb-20 overflow-y-auto custom-scrollbar flex-1 flex flex-col gap-4">
+
                 <div class="bg-slate-900 p-3 rounded border border-slate-700 shadow-inner">
                     <label class="text-[10px] uppercase font-bold text-cyan-400 block mb-1">Problema Central</label>
                     <textarea id="effect-input" rows="2" class="w-full bg-slate-800 text-white text-sm p-2 rounded border border-slate-600 focus:border-cyan-500 outline-none transition" placeholder="Descreva o efeito..."></textarea>
@@ -254,14 +268,14 @@
                         <div class="flex items-center gap-2 text-[10px] text-slate-300">
                             <span class="w-8">Hard</span>
                             <div class="flex-1 h-1.5 bg-slate-900 rounded-full overflow-hidden">
-                                <div id="bias-bar-hard" class="h-full bg-cyan-500 transition-all duration-500" style="width: 0%"></div>
+                                <div id="bias-bar-hard" class="h-full bg-[#0f4c75] transition-all duration-500" style="width: 0%"></div>
                             </div>
                             <span id="bias-hard-val" class="w-6 text-right">0%</span>
                         </div>
                         <div class="flex items-center gap-2 text-[10px] text-slate-300">
                             <span class="w-8">Soft</span>
                             <div class="flex-1 h-1.5 bg-slate-900 rounded-full overflow-hidden">
-                                <div id="bias-bar-soft" class="h-full bg-amber-500 transition-all duration-500" style="width: 0%"></div>
+                                <div id="bias-bar-soft" class="h-full bg-[#0369a1] transition-all duration-500" style="width: 0%"></div>
                             </div>
                             <span id="bias-soft-val" class="w-6 text-right">0%</span>
                         </div>
@@ -272,22 +286,30 @@
             </div>
         </div>
 
-        <div class="flex-1 bg-[#ffffff] relative overflow-hidden flex flex-col">
-            <div id="diagram-scroll-area" class="w-full h-full overflow-auto custom-scrollbar p-10 cursor-grab active:cursor-grabbing">
-			
-                <div id="pdf-content" style="padding: 20px; background-color: #ffffff;">
-            
-            <div id="zoom-wrapper" class="origin-top-left transition-transform duration-200 ease-out">
-                <div id="diagram-container" class="relative bg-[#ffffff]" style="min-width: 1600px; min-height: 900px;">
-                    <div id="fishbone-diagram" class="w-full h-full relative"></div>
+        <div class="flex-1 bg-[#f1f5f9] relative overflow-hidden flex flex-col">
+            <div id="diagram-scroll-area" class="w-full h-full overflow-auto custom-scrollbar p-6 pb-20">
+
+                <div id="pdf-content" style="padding: 16px; background-color: #ffffff; border-radius: 12px; border: 1px solid #cbd5e1; box-shadow: 0 4px 12px rgba(0,0,0,.06);">
+
+                    <div id="zoom-wrapper" class="origin-top-left transition-transform duration-200 ease-out">
+                        <div id="diagram-container" class="relative bg-[#ffffff]">
+                            <div id="fishbone-diagram" class="w-full h-full relative"></div>
+                        </div>
+                    </div>
+
+                    <div class="text-[11px] text-slate-600 mt-3 pt-3 border-t border-slate-200 flex gap-4 flex-wrap">
+                        <span>🔵 Soft = C · A · W · O</span>
+                        <span>⬛ Hard = T · E</span>
+                        <span class="text-emerald-700 font-bold">↳ * Proposta / Contramedida (vinculada à causa)</span>
+                        <span>C/W 115° → cabeça · A/O 70° → cauda · T/E 45° → cauda</span>
+                        <span>Duplo clique no texto para editar · Passe o mouse para + / ×</span>
+                    </div>
+
+                    <div id="catwoe-report-area" style="display: none; margin-top: 40px; padding: 40px; border: 1px solid #e2e8f0; background-color: #f8fafc; font-family: 'Inter', sans-serif; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); max-width: 100%; box-sizing: border-box;"></div>
+
                 </div>
             </div>
-            
-            <div id="catwoe-report-area" style="display: none; margin-top: 60px; padding: 40px; border: 1px solid #e2e8f0; background-color: #f8fafc; font-family: 'Inter', sans-serif; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); max-width: 100%; box-sizing: border-box;"></div>
-            
-            </div>	
-         </div>
-       </div>
+        </div>
     </main>
 
     <div id="bias-modal" class="fixed inset-0 z-[60] flex items-center justify-center hidden">
@@ -301,894 +323,1091 @@
             </div>
         </div>
     </div>
-<div id="wizard-modal" class="fixed inset-0 z-[100] bg-slate-100 hidden flex flex-col font-sans">
-    
-    <div class="bg-slate-900 text-white p-4 flex justify-between items-center shadow-md shrink-0">
-        <div class="flex items-center gap-3">
-            <span class="text-2xl">🧙‍♂️</span>
-            <div>
-                <h2 class="text-lg font-bold leading-none">Assistente de Investigação</h2>
-                <p class="text-[10px] text-slate-400">Responda às perguntas para gerar o diagrama automaticamente.</p>
+
+    <div id="wizard-modal" class="fixed inset-0 z-[100] bg-slate-100 hidden flex flex-col font-sans">
+
+        <div class="bg-slate-900 text-white p-4 flex justify-between items-center shadow-md shrink-0">
+            <div class="flex items-center gap-3">
+                <span class="text-2xl">🧙‍♂️</span>
+                <div>
+                    <h2 class="text-lg font-bold leading-none">Assistente de Investigação</h2>
+                    <p class="text-[10px] text-slate-400">Responda às perguntas para gerar o diagrama automaticamente.</p>
+                </div>
+            </div>
+            <div class="flex gap-3">
+                <button onclick="closeWizard()" class="text-slate-400 hover:text-white text-sm">Cancelar</button>
+                <button onclick="finishWizard()" class="bg-emerald-600 hover:bg-emerald-500 px-6 py-2 rounded font-bold shadow text-white flex items-center gap-2">
+                    <span>💾 Salvar e Ver Diagrama</span>
+                </button>
             </div>
         </div>
-        <div class="flex gap-3">
-            <button onclick="closeWizard()" class="text-slate-400 hover:text-white text-sm">Cancelar</button>
-            <button onclick="finishWizard()" class="bg-emerald-600 hover:bg-emerald-500 px-6 py-2 rounded font-bold shadow text-white flex items-center gap-2">
-                <span>💾 Salvar e Ver Diagrama</span>
-            </button>
-        </div>
-    </div>
 
-    <div class="flex flex-1 overflow-hidden">
-        
-        <aside class="w-80 bg-slate-800 text-slate-300 flex flex-col overflow-y-auto border-r border-slate-700 shrink-0">
-            <nav class="flex-1 p-2 space-y-1" id="wizard-menu">
-                </nav>
-        </aside>
+        <div class="flex flex-1 overflow-hidden">
 
-        <main class="flex-1 overflow-y-auto p-8 bg-slate-50 relative">
-            
-            <div class="max-w-3xl mx-auto">
-                
-                <div class="mb-8">
-                    <span id="wizard-step-tag" class="text-[10px] font-bold uppercase tracking-widest bg-slate-200 px-2 py-1 rounded text-slate-600">ETAPA 1/7</span>
-                    <h1 id="wizard-step-title" class="text-3xl font-bold text-slate-800 mt-2">...</h1>
-                    <p id="wizard-step-desc" class="text-slate-500 mt-2 text-lg italic border-l-4 border-violet-400 pl-4 bg-violet-50 p-2 rounded-r">...</p>
-                </div>
+            <aside class="w-80 bg-slate-800 text-slate-300 flex flex-col overflow-y-auto border-r border-slate-700 shrink-0">
+                <nav class="flex-1 p-2 space-y-1" id="wizard-menu"></nav>
+            </aside>
 
-                <div id="wizard-form-problem" class="hidden bg-white p-6 rounded-xl shadow-sm border border-slate-200">
-                    <label class="block text-sm font-bold text-slate-700 mb-2">Qual é o problema central?</label>
-                    <textarea id="wiz-problem-input" rows="3" class="w-full bg-slate-50 border border-slate-300 rounded p-3 text-lg focus:ring-2 focus:ring-violet-500 outline-none" placeholder="Ex: Baixa adesão ao novo portal do aluno..."></textarea>
-					<div class="mt-5 pt-4 border-t border-slate-100">
-    <label class="block text-sm font-bold text-slate-700 mb-2">Qual o Grupo Econômico relacionado?</label>
-    <div class="relative">
-        <select id="wiz-sector-select" class="w-full bg-slate-50 border border-slate-300 rounded p-3 text-sm appearance-none focus:border-violet-500 outline-none cursor-pointer">
-            <option value="generic">Não especificado / Outro</option>
-            <option value="N">Grupo N: Atividades profissionais, científicas e técnicas</option>
-            <option value="P">Grupo P: Administração pública e defesa</option>
-            <option value="C">Grupo C: Indústrias de Transformação (Manufatura)</option>
-            <option value="Q">Grupo Q: Educação</option>
-            <option value="H">Grupo H: Transporte e armazenagem</option>
-        </select>
-        <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-slate-500">
-            <svg class="fill-current h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="M9.293 12.95l.707.707L15.657 8l-1.414-1.414L10 10.828 5.757 6.586 4.343 8z"/></svg>
-        </div>
-    </div>
-    <p class="text-[10px] text-slate-400 mt-2">
-        <span class="font-bold">Nota:</span> A escolha do setor ajuda o sistema a calibrar a análise de equilíbrio (Hard vs. Soft) ideal para o seu contexto.
-    </p>
-</div>
-                </div>
+            <main class="flex-1 overflow-y-auto p-8 bg-slate-50 relative">
 
-                <div id="wizard-form-cause" class="hidden space-y-6">
-                    
-                    <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 relative overflow-hidden">
-                        <div class="absolute top-0 left-0 w-1 h-full bg-violet-500"></div>
-                        
-                        <div class="mb-4">
-                            <label id="wiz-q1-label" class="block text-sm font-bold text-slate-800 mb-1">Pergunta 1</label>
-                            <input type="text" id="wiz-input-q1" class="w-full border-b-2 border-slate-200 bg-transparent py-2 text-slate-700 focus:border-violet-500 outline-none transition" placeholder="...">
+                <div class="max-w-3xl mx-auto">
+
+                    <div class="mb-8">
+                        <span id="wizard-step-tag" class="text-[10px] font-bold uppercase tracking-widest bg-slate-200 px-2 py-1 rounded text-slate-600">ETAPA 1/7</span>
+                        <h1 id="wizard-step-title" class="text-3xl font-bold text-slate-800 mt-2">...</h1>
+                        <p id="wizard-step-desc" class="text-slate-500 mt-2 text-lg italic border-l-4 border-violet-400 pl-4 bg-violet-50 p-2 rounded-r">...</p>
+                    </div>
+
+                    <div id="wizard-form-problem" class="hidden bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                        <label class="block text-sm font-bold text-slate-700 mb-2">Qual é o problema central?</label>
+                        <textarea id="wiz-problem-input" rows="3" class="w-full bg-slate-50 border border-slate-300 rounded p-3 text-lg focus:ring-2 focus:ring-violet-500 outline-none" placeholder="Ex: Baixa adesão ao novo portal do aluno..."></textarea>
+                        <div class="mt-5 pt-4 border-t border-slate-100">
+                            <label class="block text-sm font-bold text-slate-700 mb-2">Qual o Grupo Econômico relacionado?</label>
+                            <div class="relative">
+                                <select id="wiz-sector-select" class="w-full bg-slate-50 border border-slate-300 rounded p-3 text-sm appearance-none focus:border-violet-500 outline-none cursor-pointer">
+                                    <option value="generic">Não especificado / Outro</option>
+                                    <option value="N">Grupo N: Atividades profissionais, científicas e técnicas</option>
+                                    <option value="P">Grupo P: Administração pública e defesa</option>
+                                    <option value="C">Grupo C: Indústrias de Transformação (Manufatura)</option>
+                                    <option value="Q">Grupo Q: Educação</option>
+                                    <option value="H">Grupo H: Transporte e armazenagem</option>
+                                </select>
+                                <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-slate-500">
+                                    <svg class="fill-current h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="M9.293 12.95l.707.707L15.657 8l-1.414-1.414L10 10.828 5.757 6.586 4.343 8z"/></svg>
+                                </div>
+                            </div>
+                            <p class="text-[10px] text-slate-400 mt-2">
+                                <span class="font-bold">Nota:</span> A escolha do setor ajuda o sistema a calibrar a análise de equilíbrio (Hard vs. Soft) ideal para o seu contexto.
+                            </p>
                         </div>
+                    </div>
 
-                        <div class="mb-6">
-                            <label id="wiz-q2-label" class="block text-sm font-bold text-slate-800 mb-1">Pergunta 2</label>
-                            <input type="text" id="wiz-input-q2" class="w-full border-b-2 border-slate-200 bg-transparent py-2 text-slate-700 focus:border-violet-500 outline-none transition" placeholder="...">
-                        </div>
+                    <div id="wizard-form-cause" class="hidden space-y-6">
 
-                        <div class="bg-slate-100 p-3 rounded text-xs text-slate-500 mb-4 flex gap-2 items-center">
-                            <span class="font-bold uppercase text-[10px]">Como vai ficar:</span>
-                            <span id="wiz-preview" class="text-slate-800 italic font-medium">...</span>
-                        </div>
+                        <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 relative overflow-hidden">
+                            <div class="absolute top-0 left-0 w-1 h-full bg-violet-500"></div>
 
-                        <div class="pt-4 border-t border-slate-100">
-                            <label class="flex items-center gap-2 text-sm font-bold text-emerald-700 mb-2 cursor-pointer" onclick="document.getElementById('wiz-solution-area').classList.toggle('hidden')">
-                                <span>💡 (Opcional) Você já tem uma ideia de como resolver?</span>
-                                <span class="text-[10px] bg-emerald-100 px-2 rounded-full text-emerald-800">Clique para abrir</span>
-                            </label>
-                            <div id="wiz-solution-area" class="hidden mt-2 animate-fadeIn">
-                                <input type="text" id="wiz-input-q3" class="w-full bg-emerald-50 border border-emerald-200 rounded p-2 text-sm text-emerald-800 placeholder-emerald-800/50 focus:ring-2 focus:ring-emerald-500 outline-none" placeholder="Descreva a solução proposta...">
+                            <div class="mb-4">
+                                <label id="wiz-q1-label" class="block text-sm font-bold text-slate-800 mb-1">Pergunta 1</label>
+                                <input type="text" id="wiz-input-q1" class="w-full border-b-2 border-slate-200 bg-transparent py-2 text-slate-700 focus:border-violet-500 outline-none transition" placeholder="...">
+                            </div>
+
+                            <div class="mb-6">
+                                <label id="wiz-q2-label" class="block text-sm font-bold text-slate-800 mb-1">Pergunta 2</label>
+                                <input type="text" id="wiz-input-q2" class="w-full border-b-2 border-slate-200 bg-transparent py-2 text-slate-700 focus:border-violet-500 outline-none transition" placeholder="...">
+                            </div>
+
+                            <div class="bg-slate-100 p-3 rounded text-xs text-slate-500 mb-4 flex gap-2 items-center">
+                                <span class="font-bold uppercase text-[10px]">Como vai ficar:</span>
+                                <span id="wiz-preview" class="text-slate-800 italic font-medium">...</span>
+                            </div>
+
+                            <div class="pt-4 border-t border-slate-100">
+                                <label class="flex items-center gap-2 text-sm font-bold text-emerald-700 mb-2 cursor-pointer" onclick="document.getElementById('wiz-solution-area').classList.toggle('hidden')">
+                                    <span>💡 (Opcional) Você já tem uma ideia de como resolver?</span>
+                                    <span class="text-[10px] bg-emerald-100 px-2 rounded-full text-emerald-800">Clique para abrir</span>
+                                </label>
+                                <div id="wiz-solution-area" class="hidden mt-2 animate-fadeIn">
+                                    <input type="text" id="wiz-input-q3" class="w-full bg-emerald-50 border border-emerald-200 rounded p-2 text-sm text-emerald-800 placeholder-emerald-800/50 focus:ring-2 focus:ring-emerald-500 outline-none" placeholder="Descreva a solução proposta...">
+                                </div>
+                            </div>
+
+                            <div class="mt-6 flex justify-end">
+                                <button onclick="addWizardItem()" class="bg-slate-800 hover:bg-violet-600 text-white px-6 py-2 rounded-lg font-bold shadow transition flex items-center gap-2">
+                                    <span>Adicionar ao Diagrama</span>
+                                    <span class="text-lg">➔</span>
+                                </button>
                             </div>
                         </div>
 
-                        <div class="mt-6 flex justify-end">
-                            <button onclick="addWizardItem()" class="bg-slate-800 hover:bg-violet-600 text-white px-6 py-2 rounded-lg font-bold shadow transition flex items-center gap-2">
-                                <span>Adicionar ao Diagrama</span>
-                                <span class="text-lg">➔</span>
-                            </button>
+                        <div class="mt-8">
+                            <h3 class="text-xs font-bold uppercase text-slate-400 mb-3">Itens identificados nesta categoria</h3>
+                            <div id="wiz-items-list" class="grid gap-2"></div>
                         </div>
-                    </div>
 
-                    <div class="mt-8">
-                        <h3 class="text-xs font-bold uppercase text-slate-400 mb-3">Itens identificados nesta categoria</h3>
-                        <div id="wiz-items-list" class="grid gap-2"></div>
                     </div>
 
                 </div>
-
-            </div>
-        </main>
+            </main>
+        </div>
     </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/lz-string/1.4.4/lz-string.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="https://unpkg.com/html5-qrcode"></script>
+
+    <div id="gente-comm-module" class="fixed bottom-0 left-0 w-full bg-slate-900 border-t border-slate-700 p-3 shadow-[0_-10px_15px_-3px_rgba(0,0,0,0.5)] z-[60]">
+        <div class="max-w-5xl mx-auto">
+            <div class="flex items-center justify-between mb-2">
+                <h3 class="text-[9px] font-bold text-slate-400 uppercase tracking-[0.2em] flex items-center gap-2">
+                    <span class="animate-pulse">📡</span> Protocolo de Sincronia GENTE
+                </h3>
+                <button onclick="toggleGenteInterface()" class="text-white text-xs p-1 px-2 hover:bg-slate-800 rounded transition">
+                    <span id="gente-toggle-icon">▲</span>
+                </button>
+            </div>
+            <div id="gente-interface-body" class="hidden">
+                <div class="grid grid-cols-3 gap-2 mb-3">
+                    <button onclick="gerarSaidaGente()" class="bg-slate-700 text-white text-[10px] font-bold py-2 rounded border border-slate-600 transition active:scale-95">📤 Gerar QR</button>
+                    <button onclick="iniciarLeitorGente()" class="bg-indigo-600 text-white text-[10px] font-bold py-2 rounded transition active:scale-95">📷 Câmara</button>
+                    <button onclick="colarCodigoGente()" class="bg-amber-700 text-white text-[10px] font-bold py-2 rounded transition active:scale-95">📋 Colar</button>
+                </div>
+
+                <div class="flex flex-col items-center">
+                    <div id="gente-qrcode-output" class="mt-2 empty:hidden bg-white p-2 rounded-lg w-fit border-4 border-white shadow-lg transition-transform hover:scale-105"></div>
+                </div>
+
+                <div id="gente-reader" class="mt-2 rounded-lg overflow-hidden border border-slate-500 hidden mx-auto max-w-[250px] bg-black"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="qr-modal-fullscreen" class="fixed inset-0 bg-slate-900/95 z-[9999] hidden flex-col items-center justify-center p-6 backdrop-blur-sm transition-all">
+        <button onclick="fecharQRFullscreen()" class="absolute top-6 right-6 text-white text-4xl font-bold hover:text-slate-300 transition-colors">&times;</button>
+        <p class="text-slate-300 text-xs uppercase tracking-widest mb-4 font-bold animate-pulse">Aproxime a Câmera</p>
+
+        <div id="qr-modal-content" class="bg-white p-4 rounded-xl shadow-[0_0_40px_rgba(255,255,255,0.1)] w-full max-w-md flex justify-center items-center aspect-square"></div>
+
+        <p class="text-slate-400 text-[10px] mt-6 text-center max-w-xs">
+            Dica: Aumente o brilho do ecrã se a leitura estiver demorando.
+        </p>
+    </div>
+
 </div>
-	</div>
-    <script>
-        // --- 1. DADOS & CONFIGURAÇÃO VISUAL ---
-        
-        const categories = {
-            // TOP
-            customers: { label: 'C - Clientes', position: 'top', color: 'text-purple-800', line: 'bg-purple-700', border: 'border-purple-600', size: 1.0 },
-            actors: { label: 'A - Atores', position: 'top', color: 'text-blue-800', line: 'bg-blue-700', border: 'border-blue-600', size: 0.80 },
-            transformation: { label: 'T - Transformação', position: 'top', color: 'text-green-800', line: 'bg-green-700', border: 'border-green-600', size: 0.60 },
-            
-            // BOTTOM
-            worldview: { label: 'W - Visão de Mundo', position: 'bottom', color: 'text-orange-700', line: 'bg-orange-600', border: 'border-orange-500', size: 1.0 },
-            owners: { label: 'O - Donos', position: 'bottom', color: 'text-slate-700', line: 'bg-slate-600', border: 'border-slate-500', size: 0.80 },
-            environment: { label: 'E - Ambiente', position: 'bottom', color: 'text-amber-700', line: 'bg-amber-500', border: 'border-amber-500', size: 0.60 },
-        };
 
-        // Estrutura simplificada: Array plano de objetos { text: "..." }
-        let diagramData = { 
-         effect: '', 
-         sector: 'generic', // <--- Novo campo inicializado
-         causes: { customers: [], actors: [], transformation: [], worldview: [], owners: [], environment: [] } 
-     };
-        
-        // Estado de edição: insertIndex é usado para saber onde inserir "no meio"
-        let editingState = { category: null, index: null, mode: null }; // mode: 'edit' or 'insert'
+<script>
+// --- 1. DADOS & CONFIGURAÇÃO ---
 
-        // --- 2. RENDERIZAÇÃO DO DIAGRAMA ---
+const categories = {
+    customers:      { label: 'C - Clientes',        border: 'border-sky-600' },
+    actors:         { label: 'A - Atores',          border: 'border-sky-600' },
+    transformation: { label: 'T - Transformação',   border: 'border-slate-700' },
+    worldview:      { label: 'W - Visão de Mundo',  border: 'border-sky-600' },
+    owners:         { label: 'O - Donos',           border: 'border-sky-600' },
+    environment:    { label: 'E - Ambiente',        border: 'border-slate-700' }
+};
 
-        function renderDiagram() {
-    const container = document.getElementById('fishbone-diagram');
-    const containerDiv = document.getElementById('diagram-container'); // Referência ao container pai
-    container.innerHTML = '';
+let diagramData = {
+    effect: '',
+    sector: 'generic',
+    causes: { customers: [], actors: [], transformation: [], worldview: [], owners: [], environment: [] }
+};
 
-    // 1. CÁLCULO DINÂMICO DA LARGURA
-    const spacing = 50; // O mesmo espaçamento usado no renderCategoryBones
-    const minGap = 10; // Espaço mínimo garantido entre categorias (C e A, ou A e T)
-    const headSpace = 300; // Espaço reservado para a cabeça do peixe
-    const tailSpace = 200; // Espaço reservado para a cauda
+let editingState = { category: null, index: null, mode: null };
 
-    // Função auxiliar para calcular largura de um bloco específico
-    const getCatWidth = (key) => {
-        const list = diagramData.causes[key] || [];
-        // Spacing inicial + Spacing final + (Qtd * Spacing)
-        return (spacing * 2) + (list.length * spacing);
-    };
+// --- 2. CONFIGURAÇÃO DO DIAGRAMA SVG (115° / 70° / 45°) ---
 
-    // Calcula largura total necessária para a linha de CIMA
-    const topWidth = headSpace 
-        + getCatWidth('customers') 
-        + minGap 
-        + getCatWidth('actors') 
-        + minGap 
-        + getCatWidth('transformation') 
-        + tailSpace;
+let svgW = 1900, svgH = 1200, svgCy = 600;
+const SPINE = { x0: 350, h: 32 };
 
-    // Calcula largura total necessária para a linha de BAIXO
-    const bottomWidth = headSpace 
-        + getCatWidth('worldview') 
-        + minGap 
-        + getCatWidth('owners') 
-        + minGap 
-        + getCatWidth('environment') 
-        + tailSpace;
+const MIN_GAP = 140;
+const MAX_GAP = 420;
+const MARGIN = 20;
+const GLOBAL_MAX_LINE = 220;
+const LINE_H = 12;
+const BASE_OFFSET = 40;
+const PERP_GAP = 9;
+const SOL_INDENT = 14; // Recuo da proposta de solução vinculada à causa
 
-    // A largura final será a maior entre: Topo, Baixo ou um Mínimo de 1000px
-    const diagramWidth = Math.max(topWidth, bottomWidth, 1000);
+// Soft = C, A, W, O | Hard = T, E
+const SOFT_KEYS = ['customers', 'actors', 'worldview', 'owners'];
+const HARD_KEYS = ['transformation', 'environment'];
 
-    // ATUALIZA O CONTAINER PAI PARA PERMITIR SCROLL
-    containerDiv.style.minWidth = `${diagramWidth + 150}px`; // +150px de margem de segurança
+const AXES = [
+    { key: 'customers',      label: 'C · Clientes',       side: 'top',    angle: 115, base: 240, order: 0 },
+    { key: 'actors',         label: 'A · Atores',         side: 'top',    angle: 70,  base: 160, order: 1 },
+    { key: 'transformation', label: 'T · Transformação',  side: 'top',    angle: 45,  base: 120, order: 2 },
+    { key: 'worldview',      label: 'W · Visão de Mundo', side: 'bottom', angle: 115, base: 240, order: 0 },
+    { key: 'owners',         label: 'O · Donos',          side: 'bottom', angle: 70,  base: 160, order: 1 },
+    { key: 'environment',    label: 'E · Ambiente',       side: 'bottom', angle: 45,  base: 120, order: 2 }
+];
 
-    // Configurações de desenho (agora baseadas na largura dinâmica)
-    const startX = 250;
-    const endX = diagramWidth - 150;
-    const centerY = 450;
+function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function isProp(t) { return String(t || '').trim().startsWith('*'); }
+function cleanProp(t) { return String(t || '').trim().replace(/^\*\s*/, ''); }
 
-            // Espinha Central
-            const spine = document.createElement('div');
-            spine.className = 'absolute z-10 shadow-sm';
-            spine.style.backgroundColor = '#0f4c75';
-            spine.style.left = `${startX - 10}px`;
-            spine.style.width = `${endX - startX + 60}px`;
-            spine.style.top = `${centerY - 4}px`;
-            spine.style.height = '8px';
-            spine.style.borderTop = '1px solid #1e3a8a';
-            spine.style.borderBottom = '1px solid #0f4c75';
-            container.appendChild(spine);
+const measureCanvas = document.createElement('canvas');
+const mctx = measureCanvas.getContext('2d');
 
-           // --- LÓGICA DO SETOR (Contexto) ---
-            const sectorMap = {
-                'N': 'N - TÉCNICO/CIENTÍFICO',
-                'P': 'P - PÚBLICO/DEFESA',
-                'C': 'C - INDÚSTRIA',
-                'Q': 'Q - EDUCAÇÃO',
-                'H': 'H - TRANSPORTE',
-                'generic': ''
-            };
-            const sectorLabel = sectorMap[diagramData.sector] || '';
+function measureTextWidth(text, prop) {
+    mctx.font = `${prop ? 700 : 500} 10px Inter, Arial, sans-serif`;
+    return mctx.measureText(text).width;
+}
 
-            // Se houver setor, desenha a "Etiqueta" acima da cabeça
-            if (sectorLabel) {
-                const badge = document.createElement('div');
-                
-                // 1. CLASSES DE ESTRUTURA (Removemos as cores daqui)
-                badge.className = 'absolute px-4 py-1 rounded-t-lg font-bold tracking-widest uppercase border-t border-l border-r shadow-sm z-10';
-                
-                // 2. APLICAÇÃO DAS CORES EXATAS
-                badge.style.backgroundColor = '#ffffff'; // Fundo Branco
-                badge.style.color = '#0f4c75';           // Texto Azul (#0f4c75)
-                badge.style.borderColor = '#ffffff';     // Borda Azul (para combinar com a cabeça)
+function wrapText(text, maxWidth, prop) {
+    text = (text || '').trim();
+    if (!text) return [''];
+    const words = text.split(/\s+/).filter(Boolean);
+    const lines = [];
+    let line = '';
 
-                // 3. POSICIONAMENTO
-                badge.style.left = '70px'; 
-                badge.style.top = `${centerY - 60 - 80}px`; // Pequeno ajuste de -2px para compensar a borda
-                badge.textContent = sectorLabel;
-                
-                container.appendChild(badge);
+    function addWord(word) {
+        if (measureTextWidth(word, prop) <= maxWidth) {
+            if (!line) line = word;
+            else {
+                const test = line + ' ' + word;
+                if (measureTextWidth(test, prop) <= maxWidth) line = test;
+                else { lines.push(line); line = word; }
+            }
+        } else {
+            if (line) { lines.push(line); line = ''; }
+            let part = '';
+            for (const ch of word) {
+                const test = part + ch;
+                if (measureTextWidth(test, prop) > maxWidth && part) {
+                    lines.push(part);
+                    part = ch;
+                } else {
+                    part = test;
+                }
+            }
+            line = part;
+        }
+    }
+
+    words.forEach(addWord);
+    if (line) lines.push(line);
+    return lines.length ? lines : [''];
+}
+
+function fitWrappedLines(raw, px, baseShiftX, ux, uy, prop) {
+    const limit = MAX_GAP - MARGIN;
+    const startX0 = px + baseShiftX;
+    let allowed = Math.min(GLOBAL_MAX_LINE, Math.max(50, limit - startX0));
+
+    let linesText = [raw];
+    for (let k = 0; k < 5; k++) {
+        linesText = wrapText(raw, allowed, prop);
+        let maxEnd = -Infinity;
+        linesText.forEach((txt, j) => {
+            const shift = j * LINE_H * (ux / uy);
+            const sx = px + baseShiftX + shift;
+            const w = measureTextWidth(txt, prop);
+            maxEnd = Math.max(maxEnd, sx + w);
+        });
+        if (maxEnd <= limit + 0.5) break;
+        allowed = Math.max(30, allowed - (maxEnd - limit) - 2);
+    }
+
+    return linesText.map((txt, j) => {
+        const shift = j * LINE_H * (ux / uy);
+        const startX = px + baseShiftX + shift;
+        const width = measureTextWidth(txt, prop);
+        return { text: txt, startX, width };
+    });
+}
+
+// Agrupa propostas de solução (*) na causa imediatamente anterior
+function groupAxisItems(items) {
+    const groups = [];
+    items.forEach((item, idx) => {
+        if (!isProp(item.text)) {
+            groups.push({ cause: { idx, item }, solutions: [] });
+        } else {
+            if (groups.length === 0) {
+                // Fallback caso uma proposta apareça antes de qualquer causa
+                groups.push({ cause: null, solutions: [{ idx, item }] });
+            } else {
+                groups[groups.length - 1].solutions.push({ idx, item });
+            }
+        }
+    });
+    return groups;
+}
+
+function getDiagramStats() {
+    let soft = 0, hard = 0;
+    SOFT_KEYS.forEach(k => soft += (diagramData.causes[k] || []).filter(i => !isProp(i.text)).length);
+    HARD_KEYS.forEach(k => hard += (diagramData.causes[k] || []).filter(i => !isProp(i.text)).length);
+    const rawTotal = soft + hard;
+    const total = rawTotal || 1;
+    return { soft, hard, rawTotal, total, sPct: soft / total, hPct: hard / total };
+}
+
+function layoutAxis(axis) {
+    const items = diagramData.causes[axis.key] || [];
+    const groups = groupAxisItems(items);
+    const causeCount = items.filter(i => !isProp(i.text)).length;
+
+    const sign = axis.side === 'top' ? 1 : -1;
+    const a = sign * axis.angle * Math.PI / 180;
+    const ux = Math.cos(a);
+    const uy = -Math.sin(a);
+    const sinAbs = Math.max(0.25, Math.abs(Math.sin(a)));
+    const gapX = PERP_GAP / sinAbs;
+
+    let startD = BASE_OFFSET;
+    let step = 28;
+    let wrappedGroups = [];
+
+    for (let iter = 0; iter < 6; iter++) {
+        let maxBlockH = LINE_H;
+
+        wrappedGroups = groups.map((g, gi) => {
+            const d = startD + gi * step;
+            const px = ux * d;
+            const py = uy * d;
+
+            let currentDy = 0;
+            let causeLayout = null;
+
+            if (g.cause) {
+                const rawCause = String(g.cause.item.text || '').trim();
+                const causeLines = fitWrappedLines(rawCause, px, gapX, ux, uy, false);
+                causeLayout = {
+                    idx: g.cause.idx,
+                    raw: rawCause,
+                    lines: causeLines
+                };
+                currentDy = causeLines.length * LINE_H;
             }
 
-            // --- CABEÇA DO PEIXE (Limpa) ---
-            const head = document.createElement('div');
-            // Voltamos ao flex simples, sem flex-col, pois só tem o texto agora
-            head.className = 'absolute flex items-center justify-center text-center p-4 rounded-3xl shadow-xl z-20 border-2 border-slate-900 export-head';
-            head.style.backgroundColor = '#0f4c75';
-            head.style.left = '50px';
-            head.style.top = `${centerY - 60}px`;
-            head.style.width = '220px';
-            head.style.height = '120px';
-            
-            // Conteúdo limpo (apenas o problema)
-            head.innerHTML = `<span class="font-bold text-white text-lg leading-tight drop-shadow-md">${diagramData.effect || 'DEFINA O PROBLEMA'}</span>`;
-            
-            container.appendChild(head);
+            const solLayouts = g.solutions.map((sol, si) => {
+                const solDy = currentDy + ((g.cause || si > 0) ? 4 : 0);
+                const rawSol = cleanProp(sol.item.text);
+                const slopeShift = solDy * (ux / uy);
+                const solBaseShiftX = gapX + SOL_INDENT + slopeShift;
+                const solLines = fitWrappedLines(rawSol, px, solBaseShiftX, ux, uy, true);
+                currentDy = solDy + solLines.length * LINE_H;
 
-            // Cauda
-            const tail = document.createElement('div');
-            tail.className = 'absolute z-0';
-            tail.style.left = `${endX + 40}px`;
-            tail.style.top = `${centerY - 40}px`;
-            tail.style.width = '0';
-            tail.style.height = '0';
-            tail.style.borderTop = '40px solid transparent';
-            tail.style.borderBottom = '40px solid transparent';
-            tail.style.borderRight = '60px solid #0f4c75';
-            container.appendChild(tail);
-
-            renderCategoryBones(container, startX, endX, centerY);
-            updateBiasAnalysis();
-            renderInputPanels();
-			generateCatwoeReport(diagramData);
-        }
-
-        function renderCategoryBones(container, spineStart, spineEnd, spineY) {
-            const spacing = 50; // Espaço fixo por elemento (seja causa ou solução)
-            
-            // Calcula larguras baseadas na quantidade total de itens (causas + soluções)
-            const getBlockWidth = (key) => {
-                const list = diagramData.causes[key] || [];
-                // Spacing para Main + Spacing para Close + (Count * Spacing)
-                return (spacing * 2) + (list.length * spacing);
-            };
-
-            const blocks = {};
-            Object.keys(categories).forEach(k => blocks[k] = getBlockWidth(k));
-
-            // Posições X
-            const positions = {};
-            positions['customers'] = spineStart + 20; 
-            positions['transformation'] = spineEnd - blocks['transformation']; 
-            const endOfC = positions['customers'] + blocks['customers'];
-            const startOfT = positions['transformation'];
-            positions['actors'] = endOfC + ((startOfT - endOfC) / 2) - (blocks['actors'] / 2);
-
-            positions['worldview'] = spineStart + 20;
-            positions['environment'] = spineEnd - blocks['environment'];
-            const endOfW = positions['worldview'] + blocks['worldview'];
-            const startOfE = positions['environment'];
-            positions['owners'] = endOfW + ((startOfE - endOfW) / 2) - (blocks['owners'] / 2);
-
-            // Loop de Renderização
-            Object.keys(categories).forEach(key => {
-                const catData = categories[key];
-                const items = diagramData.causes[key] || [];
-                const isTop = catData.position === 'top';
-                const angle = isTop ? -45 : 45; 
-                const baseX = positions[key]; 
-
-                // Função de desenho unificada
-                const drawLine = (offsetX, text, type, idx) => {
-                    const line = document.createElement('div');
-                    
-                    // Verifica se é Solução (começa com *)
-                    const isSolution = text && text.trim().startsWith('*');
-                    const cleanText = isSolution ? text.trim() : text;
-
-                    // Configuração da Linha
-                    line.className = 'absolute h-0.5 origin-bottom-left transition-all';
-                    
-                    if (type === 'main' || type === 'close') {
-                        line.className += ` ${catData.line} opacity-90 shadow-sm`;
-                    } else if (isSolution) {
-                        // REGRA: Linha não é plotada para solução
-                        line.className += ` bg-transparent border-none`; 
-                    } else {
-                        // É uma causa normal
-                        line.className += ` ${catData.line} opacity-90 shadow-sm`;
-                    }
-
-                    // Comprimento e Posição
-                    const length = (type === 'main' || type === 'close') ? 600 * catData.size : 40;
-                    line.style.width = `${length}px`;
-                    line.style.left = `${baseX + offsetX}px`;
-                    line.style.top = `${spineY}px`;
-                    line.style.transform = `rotate(${angle}deg)`;
-
-                    if (cleanText !== null) {
-                        const labelContainer = document.createElement('div');
-                        labelContainer.className = 'absolute z-10 whitespace-nowrap';
-                        
-                        // Posição do texto na linha
-                        if (type === 'item') {
-                            labelContainer.style.left = '45px';
-                            labelContainer.style.bottom = '-7px';
-                        } else {
-                            labelContainer.style.left = '50px';
-                            labelContainer.style.bottom = '4px';
-                        }
-
-                        const label = document.createElement('span');
-                        if (type === 'main') {
-                         // 1. AJUSTE DE POSIÇÃO
-                            labelContainer.style.left = '0px';
-                            // Ajuste fino vertical para centralizar a barra na linha
-                            labelContainer.style.bottom = isTop ? '-13px' : '-13px'; 
-
-                            // 2. CÁLCULO DO SKEW (INCLINAÇÃO)
-                            // Se a linha sobe (-45°), inclinamos o box 45° para a borda ficar vertical.
-                            // Se a linha desce (45°), inclinamos -45°.
-                            const skewDeg = isTop ? 45 : -45;
-    
-                            // 3. ESTILIZAÇÃO DO CONTAINER (A FORMA GEOMÉTRICA)
-                            // Removemos 'rounded' total e usamos 'rounded-r-md' para arredondar só a ponta externa
-                            // Adicionamos 'origin-left' para garantir que a transformação parta do encontro com a espinha
-                            label.className = `${catData.line} text-white font-extrabold text-sm uppercase tracking-wider border border-white/20 shadow-sm flex items-center justify-center rounded-r-md origin-left export-cat-title`;
-
-                            // 4. APLICAÇÃO DA GEOMETRIA
-                            label.style.width = `${length}px`; 
-                            label.style.height = '26px';
-                            // Aplica o Skew no formato do fundo
-                            label.style.transform = `skewX(${skewDeg}deg)`;
-                        
-                            // 5. CORREÇÃO DO TEXTO
-                            // Se inclinarmos o fundo, o texto entorta junto. 
-                            // Criamos um span interno com o skew INVERSO para o texto ficar legível novamente.
-                            const textSpan = document.createElement('span');
-                            textSpan.textContent = cleanText;
-                            textSpan.style.transform = `skewX(${-skewDeg}deg)`; // O "anti-skew"
-                            textSpan.style.display = 'inline-block';
-    
-                            label.textContent = ''; // Limpa texto antigo
-                            label.appendChild(textSpan);
-                        }
-                         else if (cleanText) {
-                            // Estilo do Label
-                            let textColorClass = 'text-slate-800';
-                            let borderClass = 'border-transparent';
-                            
-                            if (isSolution) {
-                                textColorClass = 'text-emerald-700 font-bold italic'; // Destaque visual para solução
-                                borderClass = 'border-emerald-100 bg-emerald-50';
-                            }
-
-                            // Define tamanho: se for solução usa text-sm, se for causa usa text-xs
-							const sizeClass = isSolution ? 'text-xs' : 'text-sm'; 
-							
-							label.className = `label-bg font-medium ${sizeClass} ${textColorClass} border ${borderClass} hover:border-slate-400 hover:bg-white cursor-pointer transition-colors`;
-                            label.textContent = cleanText;
-                            
-                            // Ações
-                            label.ondblclick = (e) => { e.stopPropagation(); prepareEdit(key, idx); };
-
-                            // Botão Remover (x)
-                            const btnRemove = document.createElement('span');
-                            btnRemove.innerHTML = ' ×';
-                            btnRemove.className = 'text-red-400 font-bold ml-1 opacity-50 hover:opacity-100 cursor-pointer';
-                            btnRemove.onclick = (e) => { e.stopPropagation(); removeItem(key, idx); };
-                            label.appendChild(btnRemove);
-                        
-                            // Botão Inserir (+) -> Nova Lógica
-                            const btnInsert = document.createElement('span');
-                            btnInsert.innerHTML = ' +';
-                            btnInsert.className = 'text-blue-500 font-bold ml-1 opacity-50 hover:opacity-100 cursor-pointer';
-                            btnInsert.title = "Inserir item após este";
-                            btnInsert.onclick = (e) => { e.stopPropagation(); prepareInsertAfter(key, idx); };
-                            label.appendChild(btnInsert);
-                        }
-                        
-                        labelContainer.appendChild(label);
-                        line.appendChild(labelContainer);
-                    }
-                    container.appendChild(line);
+                return {
+                    idx: sol.idx,
+                    raw: rawSol,
+                    solDy,
+                    lines: solLines
                 };
-
-                // Lógica de Renderização Sequencial
-                let currentOffset = 0;
-
-                if (key === 'customers' || key === 'actors' || key === 'transformation') {
-                    // Sequência Normal (Top)
-                    drawLine(currentOffset, catData.label, 'main');
-                    currentOffset += spacing;
-
-                    items.forEach((item, i) => {
-                        drawLine(currentOffset, item.text, 'item', i);
-                        currentOffset += spacing;
-                    });
-                    
-                    drawLine(currentOffset, null, 'close');
-                } else {
-                    // Sequência Invertida (Bottom - W, O e E)
-                    // Agora TODAS as categorias de baixo seguem a mesma lógica:
-                    // Close -> Item N ... Item 1 -> Main
-                    
-                    drawLine(currentOffset, null, 'close');
-                    currentOffset += spacing;
-
-                    // O .reverse() garante que o Item 1 seja desenhado por último,
-                    // ficando vizinho ao "Main"
-                    [...items].reverse().forEach((item) => {
-                        // Precisamos encontrar o índice real no array original para a edição funcionar
-                        const originalIndex = items.indexOf(item); 
-                        drawLine(currentOffset, item.text, 'item', originalIndex);
-                        currentOffset += spacing;
-                    });
-                    
-                    drawLine(currentOffset, catData.label, 'main');
-                }
-            }); // Fim do forEach das categorias
-        }
-           
-
-        // --- 3. INPUTS E INTERAÇÃO ---
-
-        function renderInputPanels() {
-            const container = document.getElementById('cause-inputs');
-            container.innerHTML = '';
-            
-            Object.keys(categories).forEach(key => {
-                const cat = categories[key];
-                // Contar apenas causas reais para o label do painel (opcional, ou contar tudo)
-                const totalCount = (diagramData.causes[key] || []).length;
-                const causeCount = (diagramData.causes[key] || []).filter(i => !i.text.startsWith('*')).length;
-                
-                const div = document.createElement('div');
-                div.className = `bg-slate-700 p-2 rounded border-l-4 ${cat.border} mb-2 shadow-sm transition-all`;
-                div.id = `panel-${key}`;
-                
-                // Indicador visual se estiver editando esta categoria
-                if (editingState.category === key) {
-                    div.classList.add('ring-2', 'ring-cyan-400');
-                }
-
-                div.innerHTML = `
-                    <div class="flex justify-between text-xs text-slate-300 font-bold mb-1">
-                        <span>${cat.label}</span>
-                        <span class="bg-slate-800 px-1.5 py-0.5 rounded text-[10px]" title="Causas: ${causeCount} | Total: ${totalCount}">${causeCount}</span>
-                    </div>
-                    <div class="flex gap-1">
-                        <input type="text" id="in-${key}" 
-                            class="w-full bg-slate-900 text-white text-xs p-1.5 rounded border border-slate-600 outline-none focus:border-cyan-500 placeholder-slate-500 transition-colors" 
-                            placeholder="Adicionar ao fim..." 
-                            onkeydown="if(event.key==='Enter') commitAction('${key}')">
-                        <button onclick="commitAction('${key}')" class="bg-slate-600 text-white px-2 rounded hover:bg-cyan-600 font-bold text-xs shadow">OK</button>
-                        <button onclick="cancelAction()" class="bg-red-900 text-white px-2 rounded hover:bg-red-700 font-bold text-xs shadow ${editingState.category === key ? '' : 'hidden'}">X</button>
-                    </div>
-                    <div id="msg-${key}" class="text-[10px] text-amber-400 mt-1 hidden"></div>
-                `;
-                container.appendChild(div);
             });
 
-            // Se estiver em modo de edição/inserção, focar e atualizar placeholder
-            if (editingState.category) {
-                const input = document.getElementById(`in-${editingState.category}`);
-                const msg = document.getElementById(`msg-${editingState.category}`);
-                
-                input.focus();
-                
-                if (editingState.mode === 'edit') {
-                    input.classList.add('border-amber-500');
-                    msg.textContent = `Editando item #${editingState.index + 1}`;
-                    msg.classList.remove('hidden');
-                } else if (editingState.mode === 'insert') {
-                    input.classList.add('border-blue-500');
-                    input.placeholder = "Inserir novo item aqui (Use * para solução)...";
-                    msg.textContent = `Inserindo após item #${editingState.index + 1}`;
-                    msg.classList.remove('hidden');
-                }
-            }
-        }
+            const blockH = Math.max(LINE_H, currentDy);
+            maxBlockH = Math.max(maxBlockH, blockH);
 
-        // Ação Centralizada (Add / Edit / Insert)
-        function commitAction(key) {
-            const input = document.getElementById(`in-${key}`);
-            const text = input.value.trim();
-            
-            if (!text) {
-                cancelAction();
-                return;
-            }
-
-            if (editingState.category === key && editingState.mode === 'edit') {
-                // Editar existente
-                diagramData.causes[key][editingState.index].text = text;
-            } 
-            else if (editingState.category === key && editingState.mode === 'insert') {
-                // Inserir APÓS o índice atual (splice)
-                // index + 1
-                diagramData.causes[key].splice(editingState.index + 1, 0, { text: text });
-            } 
-            else {
-                // Adicionar ao final (padrão)
-                diagramData.causes[key].push({ text: text });
-            }
-
-            cancelAction(); // Reseta estado
-            renderDiagram(); // Redesenha
-        }
-
-        function cancelAction() {
-            editingState = { category: null, index: null, mode: null };
-            renderDiagram(); // Apenas para limpar estilos dos inputs
-        }
-
-        // Prepara Edição
-        function prepareEdit(key, idx) {
-            const item = diagramData.causes[key][idx];
-            editingState = { category: key, index: idx, mode: 'edit' };
-            renderInputPanels(); // Re-renderiza para mostrar estado ativo
-            document.getElementById(`in-${key}`).value = item.text;
-        }
-
-        // Prepara Inserção
-        function prepareInsertAfter(key, idx) {
-            editingState = { category: key, index: idx, mode: 'insert' };
-            renderInputPanels();
-        }
-
-        // Remover Item
-        function removeItem(key, idx) {
-            if(confirm('Remover este item?')) {
-                diagramData.causes[key].splice(idx, 1);
-                renderDiagram();
-            }
-        }
-
-        // Zoom Logic
-        const zoomSlider = document.getElementById('zoom-slider');
-        const zoomValue = document.getElementById('zoom-value');
-        const zoomWrapper = document.getElementById('zoom-wrapper');
-
-        zoomSlider.addEventListener('input', (e) => {
-            const val = e.target.value;
-            zoomValue.textContent = Math.round(val * 100) + '%';
-            zoomWrapper.style.transform = `scale(${val})`;
+            return {
+                d,
+                px,
+                py,
+                cause: causeLayout,
+                solutions: solLayouts,
+                blockH
+            };
         });
-		
-		// --- RELATÓRIO SISTÊMICO CATWOE ---
-        function generateCatwoeReport(data) {
-            const reportContainer = document.getElementById('catwoe-report-area');
-            
-            // Tratamento de ausência de dados
-            const effect = data.effect || "Não definido";
-            const rawSector = data.sector || "generic";
-            
-            const sectorMap = {
-                'N': 'Técnico/Científico', 'P': 'Administração Pública', 
-                'C': 'Indústria', 'Q': 'Educação', 'H': 'Transporte', 'generic': 'Não especificado'
-            };
-            const sector = sectorMap[rawSector];
 
-            const causes = data.causes || {};
-            const customers = causes.customers || [];
-            const actors = causes.actors || [];
-            const transformation = causes.transformation || [];
-            const worldview = causes.worldview || [];
-            const owners = causes.owners || [];
-            const environment = causes.environment || [];
-
-            // 1. Extração de Contramedidas (Identificadas pelo prefixo '*')
-            let countermeasures = [];
-            
-            // Função auxiliar para separar itens normais de soluções
-            const extractData = (arr) => {
-                let items = [];
-                arr.forEach(item => {
-                    if (item.text.trim().startsWith('*')) countermeasures.push(item.text.replace('*', '').trim());
-                    else items.push(item.text);
-                });
-                return items;
-            };
-
-            const softVars = [...extractData(customers), ...extractData(actors), ...extractData(worldview)];
-            const hardVars = [...extractData(transformation), ...extractData(owners), ...extractData(environment)];
-            
-            const softCount = softVars.length;
-            const hardCount = hardVars.length;
-            const totalVars = softCount + hardCount;
-
-            // Se o diagrama estiver vazio, esconde o relatório
-            if (totalVars === 0 && effect === "Não definido" && countermeasures.length === 0) {
-                reportContainer.style.display = 'none';
-                return;
-            }
-
-            // 2. Avaliação de Balanço (Hard vs Soft)
-            let balanceStatus = "<strong style='color: #059669;'>Equilíbrio Estável</strong>";
-            if (hardCount >= softCount && effect.toLowerCase().includes("risco")) {
-                balanceStatus = "<strong style='color: #dc2626;'>Tensão Alta / Ruptura Iminente (Viés de Coerção Administrativa)</strong>";
-            } else if (hardCount > softCount + 2) {
-                balanceStatus = "<strong style='color: #d97706;'>Desbalanceado (Foco excessivo em Processos/Estrutura)</strong>";
-            } else if (softCount > hardCount + 2) {
-                balanceStatus = "<strong style='color: #d97706;'>Desbalanceado (Foco excessivo em Pessoas/Cultura)</strong>";
-            }
-
-            // 3. Análise de Comportamento (Regex para resistência) nos atores
-            let hasResistance = false;
-            const regexResistance = /(burla|maquiagem|qualquer jeito|oculta|resistência|imposição|rejeição)/i;
-            actors.forEach(item => { if (regexResistance.test(item.text)) hasResistance = true; });
-
-            // 4. Construção do HTML
-            const dataAtual = new Date().toLocaleDateString('pt-BR');
-            let htmlOutput = `
-                <h2 style="color: #0f4c75; font-size: 1.5rem; font-weight: 800; margin-bottom: 0.5rem; border-bottom: 2px solid #cbd5e1; padding-bottom: 0.5rem;">
-                    RELATÓRIO DE EQUILÍBRIO SISTÊMICO (MÉTODO CATWOE)
-                </h2>
-                <p style="font-size: 0.85rem; color: #64748b; margin-top: 0; margin-bottom: 1.5rem;">Data da Avaliação: ${dataAtual}</p>
-                
-                <div style="background-color: #ffffff; padding: 1rem; border-radius: 0.5rem; border: 1px solid #e2e8f0; margin-bottom: 1.5rem;">
-                    <p style="margin: 0; padding-bottom: 0.5rem;"><strong>Efeito Central (Problema):</strong> ${effect}</p>
-                    <p style="margin: 0;"><strong>Setor de Atuação:</strong> ${sector}</p>
-                </div>
-
-                <h3 style="color: #334155; font-weight: 700; font-size: 1.1rem; margin-bottom: 1rem;">1. Balanço de Forças (Hard vs. Soft)</h3>
-                <p style="color: #475569;">O diagnóstico identificou <strong>${totalVars} variáveis ativas</strong> (excluindo soluções) no ecossistema:</p>
-                <ul style="color: #475569; margin-bottom: 1rem; padding-left: 1.5rem; list-style-type: disc;">
-                    <li><strong>Fatores Hard (Estrutura/Processos - T, O, E):</strong> ${hardCount} variáveis.</li>
-                    <li><strong>Fatores Soft (Cultura/Pessoas - C, A, W):</strong> ${softCount} variáveis.</li>
-                </ul>
-                <p style="background-color: #f1f5f9; padding: 0.75rem; border-radius: 0.25rem;"><strong>Status Sistêmico:</strong> ${balanceStatus}</p>
-
-                <h3 style="color: #334155; font-weight: 700; font-size: 1.1rem; margin-top: 2rem; margin-bottom: 1rem;">2. Avaliação de Comportamento e Risco</h3>
-            `;
-
-            if (hasResistance) {
-                htmlOutput += `
-                    <div style="background-color: #fef2f2; border-left: 4px solid #ef4444; padding: 1rem; color: #991b1b; border-radius: 0.25rem; margin-bottom: 1rem;">
-                        <strong>Alerta Crítico:</strong> A análise detectou indícios de uma "estratégia emergente" de resistência, atrito ou burla de processos no eixo de Atores. Quando há coerção sem compensação informacional, a utilidade marginal do processo pode ser anulada pela distorção dos dados operacionais.
-                    </div>
-                `;
-            } else {
-                htmlOutput += `<p style="color: #475569;">O comportamento descrito dos atores aponta para um desgaste ou falha estrutural, mas sem indícios textuais agudos de resistência oculta ou maquiagem deliberada de dados até o momento.</p>`;
-            }
-
-            htmlOutput += `<h3 style="color: #334155; font-weight: 700; font-size: 1.1rem; margin-top: 2rem; margin-bottom: 1rem;">3. Diagnóstico de Risco e Contramedidas</h3>`;
-            
-            if (countermeasures.length > 0) {
-                htmlOutput += `<p style="color: #475569;">Foram propostas as seguintes intervenções mitigatórias ao longo do fluxo analítico:</p><ul style="padding-left: 1.5rem; margin-top: 0.5rem; list-style-type: square;">`;
-                countermeasures.forEach(medida => {
-                    htmlOutput += `<li style="font-weight: 600; color: #059669; margin-bottom: 0.25rem;">${medida}</li>`;
-                });
-                htmlOutput += `</ul>`;
-            } else {
-                htmlOutput += `
-                    <div style="background-color: #fffbeb; border-left: 4px solid #f59e0b; padding: 1rem; color: #b45309; border-radius: 0.25rem;">
-                        <strong>Atenção:</strong> Nenhuma contramedida tática (itens sinalizados com '*') foi estruturada nos dados de entrada. Recomenda-se a revisão imediata do escopo em equipe para formulação de um plano de contingência para as causas raízes levantadas.
-                    </div>
-                `;
-            }
-
-            reportContainer.innerHTML = htmlOutput;
-            reportContainer.style.display = 'block';
+        let newStartD = BASE_OFFSET;
+        if (axis.side === 'top' && wrappedGroups.length > 0) {
+            // Garante que o bloco mais próximo da espinha (inclusive soluções) nunca invada a espinha
+            newStartD = Math.max(BASE_OFFSET, (wrappedGroups[0].blockH + 16) / Math.abs(uy));
         }
-		
-		// --- FUNÇÃO DE EXPORTAÇÃO PARA PDF UNIFICADA ---
-    function exportarParaPDF() {
-    try {
-        // Opcional: Exibe um aviso rápido ou esconde elementos temporariamente se necessário
-        console.log("Preparando documento para exportação...");
-        
-        // Aciona a caixa de diálogo de impressão/salvar PDF nativa do navegador
-        window.print();
-        
-    } catch (error) {
-        console.error("Erro ao acionar a exportação:", error);
-        alert("Não foi possível abrir a janela de impressão automaticamente. Por favor, utilize o atalho Ctrl + P (ou Cmd + P no Mac).");
+
+        const newStep = Math.max(28, (maxBlockH + 8) / Math.max(0.2, Math.abs(uy)));
+
+        if (Math.abs(newStep - step) < 0.5 && Math.abs(newStartD - startD) < 0.5) {
+            step = newStep;
+            startD = newStartD;
+            break;
+        }
+        step = newStep;
+        startD = newStartD;
+    }
+
+    let rightExtent = -Infinity, leftExtent = Infinity;
+    wrappedGroups.forEach(g => {
+        if (g.cause) {
+            g.cause.lines.forEach(l => {
+                rightExtent = Math.max(rightExtent, l.startX + l.width + 26);
+                leftExtent = Math.min(leftExtent, l.startX);
+            });
+        }
+        g.solutions.forEach(s => {
+            s.lines.forEach(l => {
+                rightExtent = Math.max(rightExtent, l.startX + l.width + 26);
+                leftExtent = Math.min(leftExtent, l.startX);
+            });
+        });
+    });
+    if (!wrappedGroups.length) { rightExtent = BASE_OFFSET; leftExtent = BASE_OFFSET; }
+
+    const lastGroup = wrappedGroups.length ? wrappedGroups[wrappedGroups.length - 1] : null;
+    const lastD = lastGroup ? lastGroup.d : BASE_OFFSET;
+    let totalLen = Math.max(axis.base, lastD + 78);
+    if (axis.side === 'bottom' && lastGroup) {
+        totalLen = Math.max(totalLen, lastD + (lastGroup.blockH / Math.abs(uy)) + 52);
+    }
+
+    // Contador do eixo conta APENAS causas (propostas vinculadas não entram)
+    const labelText = `${axis.label} (${causeCount})`;
+    const capW = Math.max(120, labelText.length * 6.8 + 26);
+    const capH = 24;
+    const tipX = ux * totalLen;
+    const tipY = uy * totalLen;
+    const labelLeft = tipX - capW / 2;
+    const labelRight = tipX + capW / 2;
+
+    rightExtent = Math.max(rightExtent, labelRight, tipX);
+    leftExtent = Math.min(leftExtent, labelLeft, tipX);
+
+    return {
+        axis,
+        ux,
+        uy,
+        gapX,
+        step,
+        wrappedGroups,
+        totalLen,
+        rightExtent,
+        leftExtent,
+        labelText,
+        capW,
+        capH,
+        tipX,
+        tipY
+    };
+}
+
+function computeRoots(layouts, firstRootX) {
+    const roots = [firstRootX];
+    for (let i = 0; i < layouts.length - 1; i++) {
+        const cur = layouts[i];
+        const next = layouts[i + 1];
+        const need = cur.rightExtent + MARGIN + Math.max(0, -next.leftExtent);
+        const gap = Math.max(MIN_GAP, Math.min(MAX_GAP, need));
+        roots.push(roots[i] + gap);
+    }
+    return roots;
+}
+
+function drawSpine(spineEndX) {
+    const st = getDiagramStats();
+    const x0 = SPINE.x0, x1 = spineEndX, h = SPINE.h;
+    const xs = x0 + (x1 - x0) * st.sPct;
+    let s = '';
+
+    s += `<defs><clipPath id="spClip"><rect x="${x0}" y="${svgCy - h / 2}" width="${x1 - x0}" height="${h}" rx="8"/></clipPath></defs>`;
+    s += `<g clip-path="url(#spClip)">`;
+    if (st.rawTotal === 0) {
+        s += `<rect x="${x0}" y="${svgCy - h / 2}" width="${x1 - x0}" height="${h}" fill="#0f4c75"/>`;
+    } else {
+        s += `<rect x="${x0}" y="${svgCy - h / 2}" width="${(x1 - x0) * st.sPct}" height="${h}" fill="#0369a1"/>`;
+        s += `<rect x="${xs}" y="${svgCy - h / 2}" width="${(x1 - x0) * st.hPct}" height="${h}" fill="#0f4c75"/>`;
+        if (st.sPct > 0 && st.hPct > 0) {
+            s += `<line x1="${xs}" y1="${svgCy - h / 2}" x2="${xs}" y2="${svgCy + h / 2}" stroke="#ffffff" stroke-width="1.5" opacity="0.75"/>`;
+        }
+    }
+    s += `</g>`;
+    s += `<rect x="${x0}" y="${svgCy - h / 2}" width="${x1 - x0}" height="${h}" rx="8" fill="none" stroke="#0f172a" stroke-width="1" opacity="0.45"/>`;
+
+    if (st.rawTotal === 0) {
+        s += `<text x="${(x0 + x1) / 2}" y="${svgCy + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="#e0f2fe" letter-spacing="0.5">ADICIONE CAUSAS NO PAINEL OU ASSISTENTE</text>`;
+    } else {
+        if (st.sPct > 0.14) {
+            s += `<text x="${(x0 + xs) / 2}" y="${svgCy + 4}" text-anchor="middle" font-size="11" font-weight="800" fill="#fff">${Math.round(st.sPct * 100)}% SOFT</text>`;
+        }
+        if (st.hPct > 0.14) {
+            s += `<text x="${(xs + x1) / 2}" y="${svgCy + 4}" text-anchor="middle" font-size="11" font-weight="800" fill="#fff">${Math.round(st.hPct * 100)}% HARD</text>`;
+        }
+    }
+
+    // Cabeça do peixe
+    s += `<ellipse cx="230" cy="${svgCy}" rx="140" ry="70" fill="#0f4c75"/>`;
+    s += `<text x="230" y="${svgCy - 24}" text-anchor="middle" font-size="12" font-weight="800" fill="#fff" letter-spacing="1">PROBLEMA</text>`;
+
+    const effectText = (diagramData.effect || '').trim() || 'DEFINA O PROBLEMA';
+    const words = effectText.split(/\s+/);
+    let lines = [], cur = '';
+    words.forEach(w => {
+        if ((cur + ' ' + w).trim().length > 26) {
+            if (cur) lines.push(cur);
+            cur = w;
+        } else {
+            cur = (cur + ' ' + w).trim();
+        }
+    });
+    if (cur) lines.push(cur);
+    lines.slice(0, 3).forEach((ln, i) => {
+        s += `<text x="230" y="${svgCy - 4 + i * 13}" text-anchor="middle" font-size="9.5" fill="#e0f2fe">${esc(ln)}</text>`;
+    });
+
+    // Cauda do peixe + Setor
+    const sectorMap = {
+        'N': 'N - Técnico/Científico',
+        'P': 'P - Público/Defesa',
+        'C': 'C - Indústria',
+        'Q': 'Q - Educação',
+        'H': 'H - Transporte',
+        'generic': ''
+    };
+    const sectorLabel = sectorMap[diagramData.sector] !== undefined ? sectorMap[diagramData.sector] : (diagramData.sector || '');
+
+    s += `<polygon points="${x1},${svgCy} ${x1 + 90},${svgCy - 26} ${x1 + 90},${svgCy + 26}" fill="#0f4c75"/>`;
+    if (sectorLabel) {
+        s += `<text x="${x1 + 52}" y="${svgCy - 38}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0f4c75">${esc(sectorLabel)}</text>`;
+    }
+    return s;
+}
+
+function drawAxis(layout) {
+    const a = layout.axis;
+    const rootX = layout.rootX;
+    const rootY = svgCy + (a.side === 'top' ? -SPINE.h / 2 : SPINE.h / 2);
+    const soft = SOFT_KEYS.includes(a.key);
+    const color = soft ? '#0369a1' : '#0f4c75';
+
+    const tipAbsX = rootX + layout.ux * layout.totalLen;
+    const tipAbsY = rootY + layout.uy * layout.totalLen;
+
+    let s = '';
+    s += `<line x1="${rootX}" y1="${rootY}" x2="${tipAbsX}" y2="${tipAbsY}" stroke="${color}" stroke-width="2.6" stroke-linecap="round"/>`;
+    s += `<circle cx="${rootX}" cy="${rootY}" r="4.5" fill="#fff" stroke="${color}" stroke-width="2"/>`;
+
+    layout.wrappedGroups.forEach(g => {
+        const ax = rootX + g.px;
+        const ay = rootY + g.py;
+
+        // 1. Causa principal vinculada ao eixo
+        if (g.cause) {
+            const c = g.cause;
+            const first = c.lines[0];
+            const firstX = rootX + first.startX;
+
+            let minX = firstX, maxX = firstX + first.width;
+            c.lines.forEach(ln => {
+                minX = Math.min(minX, rootX + ln.startX);
+                maxX = Math.max(maxX, rootX + ln.startX + ln.width);
+            });
+            const boxH = c.lines.length * LINE_H + 4;
+
+            s += `<g class="svg-item-group" ondblclick="prepareEdit('${a.key}', ${c.idx})" style="cursor:pointer;">`;
+            s += `<title>Duplo clique para editar</title>`;
+            s += `<rect x="${minX - 4}" y="${ay - 9}" width="${(maxX - minX) + 34}" height="${boxH}" fill="transparent"/>`;
+            s += `<line x1="${ax}" y1="${ay}" x2="${firstX - 2}" y2="${ay}" stroke="${color}" stroke-width="0.9" opacity="0.5"/>`;
+            s += `<circle cx="${ax}" cy="${ay}" r="2.6" fill="${color}"/>`;
+
+            c.lines.forEach((ln, j) => {
+                const tx = rootX + ln.startX;
+                const ty = ay + 4 + j * LINE_H;
+                s += `<text class="svg-item-text" x="${tx}" y="${ty}" font-size="10" font-weight="500" fill="#1e293b">${esc(ln.text)}</text>`;
+            });
+
+            const actX = firstX + first.width + 6;
+            const actY = ay + 3;
+            s += `<g class="svg-item-actions" data-export-remove="true">`;
+            s += `<text x="${actX}" y="${actY}" font-size="11" font-weight="800" fill="#2563eb" style="cursor:pointer;" onclick="event.stopPropagation(); prepareInsertAfter('${a.key}', ${c.idx})"><title>Inserir causa ou * proposta após esta</title>+</text>`;
+            s += `<text x="${actX + 12}" y="${actY}" font-size="11" font-weight="800" fill="#dc2626" style="cursor:pointer;" onclick="event.stopPropagation(); removeItem('${a.key}', ${c.idx})"><title>Remover causa</title>×</text>`;
+            s += `</g>`;
+            s += `</g>`;
+        }
+
+        // 2. Propostas de solução vinculadas à causa (ramificação própria a partir do ramo da causa, não do eixo)
+        if (g.solutions.length > 0) {
+            const stemBaseX = ax + layout.gapX * 0.65;
+            let prevNodeX = stemBaseX;
+            let prevNodeY = ay;
+
+            g.solutions.forEach((sol, si) => {
+                const solY = ay + sol.solDy;
+                const nodeX = stemBaseX + sol.solDy * (layout.ux / layout.uy);
+                const first = sol.lines[0];
+                const firstX = rootX + first.startX;
+
+                // Se houver causa, conecta a partir do ramo da causa (stemBaseX, ay) até (nodeX, solY)
+                if (g.cause || si > 0) {
+                    s += `<line x1="${prevNodeX}" y1="${prevNodeY}" x2="${nodeX}" y2="${solY}" stroke="#059669" stroke-width="1" opacity="0.6" stroke-dasharray="2.5,2"/>`;
+                }
+                s += `<line x1="${nodeX}" y1="${solY}" x2="${firstX - 3}" y2="${solY}" stroke="#059669" stroke-width="1" opacity="0.7"/>`;
+                s += `<circle cx="${nodeX}" cy="${solY}" r="2.2" fill="#059669"/>`;
+
+                prevNodeX = nodeX;
+                prevNodeY = solY;
+
+                let minX = firstX, maxX = firstX + first.width;
+                sol.lines.forEach(ln => {
+                    minX = Math.min(minX, rootX + ln.startX);
+                    maxX = Math.max(maxX, rootX + ln.startX + ln.width);
+                });
+                const boxH = sol.lines.length * LINE_H + 4;
+
+                s += `<g class="svg-item-group" ondblclick="prepareEdit('${a.key}', ${sol.idx})" style="cursor:pointer;">`;
+                s += `<title>Proposta de solução — Duplo clique para editar</title>`;
+                s += `<rect x="${minX - 4}" y="${solY - 9}" width="${(maxX - minX) + 34}" height="${boxH}" fill="transparent"/>`;
+
+                sol.lines.forEach((ln, j) => {
+                    const tx = rootX + ln.startX;
+                    const ty = solY + 4 + j * LINE_H;
+                    s += `<text class="svg-item-text" x="${tx}" y="${ty}" font-size="10" font-weight="700" fill="#047857" font-style="italic">${esc(ln.text)}</text>`;
+                });
+
+                const actX = firstX + first.width + 6;
+                const actY = solY + 3;
+                s += `<g class="svg-item-actions" data-export-remove="true">`;
+                s += `<text x="${actX}" y="${actY}" font-size="11" font-weight="800" fill="#2563eb" style="cursor:pointer;" onclick="event.stopPropagation(); prepareInsertAfter('${a.key}', ${sol.idx})"><title>Inserir item após este</title>+</text>`;
+                s += `<text x="${actX + 12}" y="${actY}" font-size="11" font-weight="800" fill="#dc2626" style="cursor:pointer;" onclick="event.stopPropagation(); removeItem('${a.key}', ${sol.idx})"><title>Remover proposta</title>×</text>`;
+                s += `</g>`;
+                s += `</g>`;
+            });
+        }
+    });
+
+    const capW = layout.capW, capH = layout.capH;
+    const lx = rootX + layout.tipX - capW / 2;
+    const ly = rootY + layout.tipY - capH / 2;
+    s += `<rect x="${lx}" y="${ly}" width="${capW}" height="${capH}" rx="${capH / 2}" fill="#ffffff" stroke="${color}" stroke-width="1.8"/>`;
+    s += `<text x="${rootX + layout.tipX}" y="${rootY + layout.tipY + 4}" text-anchor="middle" font-size="10.5" font-weight="800" fill="#0f172a">${esc(layout.labelText)}</text>`;
+
+    return s;
+}
+
+function renderDiagram() {
+    const container = document.getElementById('fishbone-diagram');
+    const containerDiv = document.getElementById('diagram-container');
+
+    const topAxes = AXES.filter(a => a.side === 'top').sort((a, b) => a.order - b.order);
+    const botAxes = AXES.filter(a => a.side === 'bottom').sort((a, b) => a.order - b.order);
+
+    const layoutMap = {};
+    [...topAxes, ...botAxes].forEach(a => { layoutMap[a.key] = layoutAxis(a); });
+
+    const topLayouts = topAxes.map(a => layoutMap[a.key]);
+    const botLayouts = botAxes.map(a => layoutMap[a.key]);
+
+    const FIRST_ROOT_X = 520;
+    const topRoots = computeRoots(topLayouts, FIRST_ROOT_X);
+    const botRoots = computeRoots(botLayouts, FIRST_ROOT_X);
+
+    topLayouts.forEach((l, i) => { l.rootX = topRoots[i]; });
+    botLayouts.forEach((l, i) => { l.rootX = botRoots[i]; });
+
+    let maxUp = 0, maxDown = 0;
+    topLayouts.forEach(l => {
+        const up = Math.abs(l.uy) * l.totalLen + l.capH / 2 + 30;
+        maxUp = Math.max(maxUp, up);
+    });
+    botLayouts.forEach(l => {
+        const down = Math.abs(l.uy) * l.totalLen + l.capH / 2 + 30;
+        maxDown = Math.max(maxDown, down);
+    });
+    maxUp = Math.max(maxUp, 110);
+    maxDown = Math.max(maxDown, 110);
+
+    svgCy = maxUp + 60;
+    svgH = svgCy + maxDown + 60;
+
+    const lastTopRoot = topRoots[topRoots.length - 1];
+    const lastBotRoot = botRoots[botRoots.length - 1];
+    const spineEndX = Math.max(lastTopRoot, lastBotRoot) + 90;
+
+    let maxRight = 0;
+    [...topLayouts, ...botLayouts].forEach(l => {
+        maxRight = Math.max(maxRight, l.rootX + l.rightExtent);
+        maxRight = Math.max(maxRight, l.rootX + l.tipX + l.capW / 2);
+    });
+    maxRight = Math.max(maxRight, spineEndX + 100, 370);
+    svgW = Math.max(1900, Math.ceil(maxRight + 100));
+
+    containerDiv.style.width = `${svgW}px`;
+    containerDiv.style.height = `${svgH}px`;
+    containerDiv.style.minWidth = `${svgW}px`;
+    containerDiv.style.minHeight = `${svgH}px`;
+
+    let s = `<svg id="svg-root" xmlns="http://www.w3.org/2000/svg" width="${svgW}" height="${svgH}" viewBox="0 0 ${svgW} ${svgH}" font-family="Inter, Arial, sans-serif">`;
+    s += `<rect width="${svgW}" height="${svgH}" fill="#ffffff"/>`;
+    s += drawSpine(spineEndX);
+    topLayouts.forEach(l => { s += drawAxis(l); });
+    botLayouts.forEach(l => { s += drawAxis(l); });
+    s += `</svg>`;
+
+    container.innerHTML = s;
+
+    updateBiasAnalysis();
+    renderInputPanels();
+    generateCatwoeReport(diagramData);
+}
+
+// --- 3. INPUTS E INTERAÇÃO ---
+
+function renderInputPanels() {
+    const container = document.getElementById('cause-inputs');
+    container.innerHTML = '';
+
+    Object.keys(categories).forEach(key => {
+        const cat = categories[key];
+        const list = diagramData.causes[key] || [];
+        const causeCount = list.filter(i => !isProp(i.text)).length;
+        const propCount = list.length - causeCount;
+
+        const div = document.createElement('div');
+        div.className = `bg-slate-700 p-2 rounded border-l-4 ${cat.border} mb-2 shadow-sm transition-all`;
+        div.id = `panel-${key}`;
+
+        if (editingState.category === key) {
+            div.classList.add('ring-2', 'ring-cyan-400');
+        }
+
+        div.innerHTML = `
+            <div class="flex justify-between text-xs text-slate-300 font-bold mb-1">
+                <span>${cat.label}</span>
+                <span class="bg-slate-800 px-1.5 py-0.5 rounded text-[10px]" title="Causas: ${causeCount} | Propostas: ${propCount}">${causeCount}</span>
+            </div>
+            <div class="flex gap-1">
+                <input type="text" id="in-${key}"
+                    class="w-full bg-slate-900 text-white text-xs p-1.5 rounded border border-slate-600 outline-none focus:border-cyan-500 placeholder-slate-500 transition-colors"
+                    placeholder="Adicionar causa (* para solução)..."
+                    onkeydown="if(event.key==='Enter') commitAction('${key}')">
+                <button onclick="commitAction('${key}')" class="bg-slate-600 text-white px-2 rounded hover:bg-cyan-600 font-bold text-xs shadow">OK</button>
+                <button onclick="cancelAction()" class="bg-red-900 text-white px-2 rounded hover:bg-red-700 font-bold text-xs shadow ${editingState.category === key ? '' : 'hidden'}">X</button>
+            </div>
+            <div id="msg-${key}" class="text-[10px] text-amber-400 mt-1 hidden"></div>
+        `;
+        container.appendChild(div);
+    });
+
+    if (editingState.category) {
+        const input = document.getElementById(`in-${editingState.category}`);
+        const msg = document.getElementById(`msg-${editingState.category}`);
+        input.focus();
+
+        if (editingState.mode === 'edit') {
+            input.classList.add('border-amber-500');
+            msg.textContent = `Editando item #${editingState.index + 1}`;
+            msg.classList.remove('hidden');
+        } else if (editingState.mode === 'insert') {
+            input.classList.add('border-blue-500');
+            input.placeholder = "Inserir causa ou * proposta após este...";
+            msg.textContent = `Inserindo após item #${editingState.index + 1}`;
+            msg.classList.remove('hidden');
+        }
     }
 }
 
-        // --- 4. VIÉS & EXPORTAÇÃO ---
+function commitAction(key) {
+    const input = document.getElementById(`in-${key}`);
+    const text = input.value.trim();
 
-        function updateBiasAnalysis() {
-            let soft = 0, hard = 0;
-            
-            // Função auxiliar para contar apenas o que NÃO começa com *
-            const countCauses = (list) => list.filter(i => !i.text.trim().startsWith('*')).length;
+    if (!text) {
+        cancelAction();
+        return;
+    }
 
-            ['customers','actors','worldview','owners'].forEach(k => soft += countCauses(diagramData.causes[k]));
-            ['transformation','environment'].forEach(k => hard += countCauses(diagramData.causes[k]));
-            
-            const total = soft + hard;
-            
-            const sPerc = total ? Math.round((soft/total)*100) : 0;
-            const hPerc = total ? Math.round((hard/total)*100) : 0;
-            
-            document.getElementById('bias-bar-soft').style.width = sPerc + '%';
-            document.getElementById('bias-soft-val').textContent = sPerc + '%';
-            document.getElementById('bias-bar-hard').style.width = hPerc + '%';
-            document.getElementById('bias-hard-val').textContent = hPerc + '%';
-            
-            const score = document.getElementById('bias-score');
-            if(Math.abs(sPerc - hPerc) > 40 && total > 4) {
-                score.textContent = '⚠️ Desequilibrado';
-                score.className = 'text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500 text-white';
-            } else {
-                score.textContent = '✅ Equilibrado';
-                score.className = 'text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-500 text-white';
-            }
-            return { sPerc, hPerc, total };
-        }
+    if (editingState.category === key && editingState.mode === 'edit') {
+        diagramData.causes[key][editingState.index].text = text;
+    } else if (editingState.category === key && editingState.mode === 'insert') {
+        diagramData.causes[key].splice(editingState.index + 1, 0, { text: text });
+    } else {
+        diagramData.causes[key].push({ text: text });
+    }
 
-        function checkBiasAndSave() {
-            const stats = updateBiasAnalysis();
-            if (stats.total > 3 && (stats.sPerc < 20 || stats.hPerc < 20)) {
-                const msg = document.getElementById('modal-msg');
-                msg.textContent = stats.sPerc < 20 
-                    ? "Foco excessivo em Processos (Hard). O sistema pode falhar por rejeição cultural." 
-                    : "Foco excessivo em Pessoas (Soft). O sistema pode falhar por falta de estrutura técnica.";
-                document.getElementById('bias-modal').classList.remove('hidden');
-            } else {
-                confirmSave();
-            }
-        }
-        
-        function closeModal() { document.getElementById('bias-modal').classList.add('hidden'); }
-        
-        function confirmSave() {
-            closeModal();
-            const blob = new Blob([JSON.stringify(diagramData, null, 2)], { type: 'application/json' });
-            const a = document.createElement('a');
-            a.href = URL.createObjectURL(blob);
-            a.download = `Peixe-Voador-${new Date().toISOString().slice(0,10)}.json`;
-            a.click();
-        }
+    cancelAction();
+    renderDiagram();
+}
+
+function cancelAction() {
+    editingState = { category: null, index: null, mode: null };
+    renderDiagram();
+}
+
+function prepareEdit(key, idx) {
+    const item = diagramData.causes[key][idx];
+    if (!item) return;
+    editingState = { category: key, index: idx, mode: 'edit' };
+    renderInputPanels();
+    document.getElementById(`in-${key}`).value = item.text;
+}
+
+function prepareInsertAfter(key, idx) {
+    editingState = { category: key, index: idx, mode: 'insert' };
+    renderInputPanels();
+}
+
+function removeItem(key, idx) {
+    if (confirm('Remover este item?')) {
+        diagramData.causes[key].splice(idx, 1);
+        renderDiagram();
+    }
+}
+
+// Zoom Logic
+const zoomSlider = document.getElementById('zoom-slider');
+const zoomValue = document.getElementById('zoom-value');
+const zoomWrapper = document.getElementById('zoom-wrapper');
+
+function applyZoom(val) {
+    zoomValue.textContent = Math.round(val * 100) + '%';
+    zoomWrapper.style.transform = `scale(${val})`;
+}
+zoomSlider.addEventListener('input', (e) => applyZoom(e.target.value));
+applyZoom(zoomSlider.value);
+
+// --- RELATÓRIO SISTÊMICO CATWOE ---
+
+function generateCatwoeReport(data) {
+    const reportContainer = document.getElementById('catwoe-report-area');
+    const effect = data.effect || "Não definido";
+    const rawSector = data.sector || "generic";
+
+    const sectorMap = {
+        'N': 'Técnico/Científico', 'P': 'Administração Pública',
+        'C': 'Indústria', 'Q': 'Educação', 'H': 'Transporte', 'generic': 'Não especificado'
+    };
+    const sector = sectorMap[rawSector] || rawSector;
+
+    const causes = data.causes || {};
+    const customers = causes.customers || [];
+    const actors = causes.actors || [];
+    const transformation = causes.transformation || [];
+    const worldview = causes.worldview || [];
+    const owners = causes.owners || [];
+    const environment = causes.environment || [];
+
+    let countermeasures = [];
+    const extractData = (arr) => {
+        let items = [];
+        arr.forEach(item => {
+            if (isProp(item.text)) countermeasures.push(cleanProp(item.text));
+            else items.push(item.text);
+        });
+        return items;
+    };
+
+    // Soft = C, A, W, O | Hard = T, E
+    const softVars = [...extractData(customers), ...extractData(actors), ...extractData(worldview), ...extractData(owners)];
+    const hardVars = [...extractData(transformation), ...extractData(environment)];
+
+    const softCount = softVars.length;
+    const hardCount = hardVars.length;
+    const totalVars = softCount + hardCount;
+
+    if (totalVars === 0 && effect === "Não definido" && countermeasures.length === 0) {
+        reportContainer.style.display = 'none';
+        return;
+    }
+
+    let balanceStatus = "<strong style='color: #059669;'>Equilíbrio Estável</strong>";
+    if (hardCount >= softCount && effect.toLowerCase().includes("risco")) {
+        balanceStatus = "<strong style='color: #dc2626;'>Tensão Alta / Ruptura Iminente (Viés de Coerção Administrativa)</strong>";
+    } else if (hardCount > softCount + 2) {
+        balanceStatus = "<strong style='color: #d97706;'>Desbalanceado (Foco excessivo em Processos/Ambiente - Hard)</strong>";
+    } else if (softCount > hardCount + 2) {
+        balanceStatus = "<strong style='color: #d97706;'>Desbalanceado (Foco excessivo em Pessoas/Cultura/Decisão - Soft)</strong>";
+    }
+
+    let hasResistance = false;
+    const regexResistance = /(burla|maquiagem|qualquer jeito|oculta|resistência|imposição|rejeição)/i;
+    actors.forEach(item => { if (regexResistance.test(item.text)) hasResistance = true; });
+
+    const dataAtual = new Date().toLocaleDateString('pt-BR');
+    let htmlOutput = `
+        <h2 style="color: #0f4c75; font-size: 1.5rem; font-weight: 800; margin-bottom: 0.5rem; border-bottom: 2px solid #cbd5e1; padding-bottom: 0.5rem;">
+            RELATÓRIO DE EQUILÍBRIO SISTÊMICO (MÉTODO CATWOE)
+        </h2>
+        <p style="font-size: 0.85rem; color: #64748b; margin-top: 0; margin-bottom: 1.5rem;">Data da Avaliação: ${dataAtual}</p>
+
+        <div style="background-color: #ffffff; padding: 1rem; border-radius: 0.5rem; border: 1px solid #e2e8f0; margin-bottom: 1.5rem;">
+            <p style="margin: 0; padding-bottom: 0.5rem;"><strong>Efeito Central (Problema):</strong> ${esc(effect)}</p>
+            <p style="margin: 0;"><strong>Setor de Atuação:</strong> ${esc(sector)}</p>
+        </div>
+
+        <h3 style="color: #334155; font-weight: 700; font-size: 1.1rem; margin-bottom: 1rem;">1. Balanço de Forças (Hard vs. Soft)</h3>
+        <p style="color: #475569;">O diagnóstico identificou <strong>${totalVars} variáveis ativas</strong> (excluindo soluções) no ecossistema:</p>
+        <ul style="color: #475569; margin-bottom: 1rem; padding-left: 1.5rem; list-style-type: disc;">
+            <li><strong>Fatores Hard (Estrutura/Processos/Ambiente - T, E):</strong> ${hardCount} variáveis.</li>
+            <li><strong>Fatores Soft (Cultura/Pessoas/Decisão - C, A, W, O):</strong> ${softCount} variáveis.</li>
+        </ul>
+        <p style="background-color: #f1f5f9; padding: 0.75rem; border-radius: 0.25rem;"><strong>Status Sistêmico:</strong> ${balanceStatus}</p>
+
+        <h3 style="color: #334155; font-weight: 700; font-size: 1.1rem; margin-top: 2rem; margin-bottom: 1rem;">2. Avaliação de Comportamento e Risco</h3>
+    `;
+
+    if (hasResistance) {
+        htmlOutput += `
+            <div style="background-color: #fef2f2; border-left: 4px solid #ef4444; padding: 1rem; color: #991b1b; border-radius: 0.25rem; margin-bottom: 1rem;">
+                <strong>Alerta Crítico:</strong> A análise detectou indícios de uma "estratégia emergente" de resistência, atrito ou burla de processos no eixo de Atores. Quando há coerção sem compensação informacional, a utilidade marginal do processo pode ser anulada pela distorção dos dados operacionais.
+            </div>
+        `;
+    } else {
+        htmlOutput += `<p style="color: #475569;">O comportamento descrito dos atores aponta para um desgaste ou falha estrutural, mas sem indícios textuais agudos de resistência oculta ou maquiagem deliberada de dados até o momento.</p>`;
+    }
+
+    htmlOutput += `<h3 style="color: #334155; font-weight: 700; font-size: 1.1rem; margin-top: 2rem; margin-bottom: 1rem;">3. Diagnóstico de Risco e Contramedidas</h3>`;
+
+    if (countermeasures.length > 0) {
+        htmlOutput += `<p style="color: #475569;">Foram propostas as seguintes intervenções mitigatórias ao longo do fluxo analítico:</p><ul style="padding-left: 1.5rem; margin-top: 0.5rem; list-style-type: square;">`;
+        countermeasures.forEach(medida => {
+            htmlOutput += `<li style="font-weight: 600; color: #059669; margin-bottom: 0.25rem;">${esc(medida)}</li>`;
+        });
+        htmlOutput += `</ul>`;
+    } else {
+        htmlOutput += `
+            <div style="background-color: #fffbeb; border-left: 4px solid #f59e0b; padding: 1rem; color: #b45309; border-radius: 0.25rem;">
+                <strong>Atenção:</strong> Nenhuma contramedida tática (itens sinalizados com '*') foi estruturada nos dados de entrada. Recomenda-se a revisão imediata do escopo em equipe para formulação de um plano de contingência para as causas raízes levantadas.
+            </div>
+        `;
+    }
+
+    reportContainer.innerHTML = htmlOutput;
+    reportContainer.style.display = 'block';
+}
+
+function exportarParaPDF() {
+    try {
+        window.print();
+    } catch (error) {
+        console.error("Erro ao acionar a exportação:", error);
+        alert("Não foi possível abrir a janela de impressão automaticamente. Utilize Ctrl + P (ou Cmd + P no Mac).");
+    }
+}
+
+// --- 4. VIÉS & EXPORTAÇÃO ---
+
+function updateBiasAnalysis() {
+    const st = getDiagramStats();
+    const sPerc = st.rawTotal ? Math.round(st.sPct * 100) : 0;
+    const hPerc = st.rawTotal ? Math.round(st.hPct * 100) : 0;
+
+    document.getElementById('bias-bar-soft').style.width = sPerc + '%';
+    document.getElementById('bias-soft-val').textContent = sPerc + '%';
+    document.getElementById('bias-bar-hard').style.width = hPerc + '%';
+    document.getElementById('bias-hard-val').textContent = hPerc + '%';
+
+    const score = document.getElementById('bias-score');
+    if (Math.abs(sPerc - hPerc) > 40 && st.rawTotal > 4) {
+        score.textContent = '⚠️ Desequilibrado';
+        score.className = 'text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500 text-white';
+    } else {
+        score.textContent = '✅ Equilibrado';
+        score.className = 'text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-500 text-white';
+    }
+    return { sPerc, hPerc, total: st.rawTotal };
+}
+
+function checkBiasAndSave() {
+    const stats = updateBiasAnalysis();
+    if (stats.total > 3 && (stats.sPerc < 20 || stats.hPerc < 20)) {
+        const msg = document.getElementById('modal-msg');
+        msg.textContent = stats.sPerc < 20
+            ? "Foco excessivo em Processos/Ambiente (Hard). O sistema pode falhar por rejeição cultural."
+            : "Foco excessivo em Pessoas/Cultura/Decisão (Soft). O sistema pode falhar por falta de estrutura técnica.";
+        document.getElementById('bias-modal').classList.remove('hidden');
+    } else {
+        confirmSave();
+    }
+}
+
+function closeModal() { document.getElementById('bias-modal').classList.add('hidden'); }
+
+function confirmSave() {
+    closeModal();
+    const blob = new Blob([JSON.stringify(diagramData, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `Peixe-Voador-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+}
+
+function getCleanExportSVG() {
+    const svg = document.getElementById('svg-root');
+    const clone = svg.cloneNode(true);
+    clone.querySelectorAll('[data-export-remove="true"]').forEach(el => el.remove());
+    return clone;
+}
+
+function exportSVG() {
+    const cleanSvg = getCleanExportSVG();
+    const blob = new Blob([cleanSvg.outerHTML], { type: 'image/svg+xml;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `Peixe-Voador-${new Date().toISOString().slice(0, 10)}.svg`;
+    a.click();
+}
 
 document.getElementById('export-btn').addEventListener('click', () => {
-    const originalEl = document.getElementById('diagram-container');
-    const width = originalEl.scrollWidth;
-    const height = originalEl.scrollHeight;
+    const cleanSvg = getCleanExportSVG();
+    const svgData = new XMLSerializer().serializeToString(cleanSvg);
+    const svgBlob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(svgBlob);
 
-    const ghostWrapper = document.createElement('div');
-    ghostWrapper.style.position = 'absolute';
-    ghostWrapper.style.top = '-9999px'; 
-    ghostWrapper.style.left = '0';
-    ghostWrapper.style.width = width + 'px';
-    ghostWrapper.style.height = height + 'px';
-    ghostWrapper.style.backgroundColor = '#ffffff';
-    ghostWrapper.style.zIndex = '-1';
+    const img = new Image();
+    img.onload = () => {
+        const scale = 2;
+        const canvas = document.createElement('canvas');
+        canvas.width = svgW * scale;
+        canvas.height = svgH * scale;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        URL.revokeObjectURL(url);
 
-    const clone = originalEl.cloneNode(true);
-    clone.style.transform = 'none'; 
-    clone.style.width = '100%';
-    clone.style.height = '100%';
-    clone.style.margin = '0';
-
-    // --- INÍCIO DOS AJUSTES FINOS (CALIBRAGEM HD) ---
-    // Você pode alterar esses valores (ex: '-5px', '-2px') se quiser subir ou descer mais o texto
-    const ajusteCausasY = '-3px';  // Sobe um pouco o texto das causas pequenas
-    const ajusteTituloY = '-5px';  // Sobe o texto das barras coloridas CATWOE
-    const ajusteHeadY   = '-6px';  // Sobe o texto da cabeça do peixe
-
-    const causes = clone.querySelectorAll('.label-bg');
-    causes.forEach(lbl => {
-        lbl.style.whiteSpace = 'nowrap';
-        lbl.style.position = 'relative';
-        lbl.style.top = ajusteCausasY; 
-    });
-
-    const titles = clone.querySelectorAll('.export-cat-title');
-    titles.forEach(titleContainer => {
-        const textSpan = titleContainer.querySelector('span');
-        if (textSpan) {
-            textSpan.style.position = 'relative';
-            textSpan.style.top = ajusteTituloY;
-        }
-    });
-
-    const head = clone.querySelector('.export-head');
-    if (head) {
-        const headSpan = head.querySelector('span');
-        if (headSpan) {
-            headSpan.style.position = 'relative';
-            headSpan.style.top = ajusteHeadY;
-        }
-    }
-    // --- FIM DOS AJUSTES FINOS ---
-
-    ghostWrapper.appendChild(clone);
-    document.body.appendChild(ghostWrapper);
-
-    // Garante que a fonte do Google carregou antes de fotografar
-    document.fonts.ready.then(() => {
-        setTimeout(() => {
-            html2canvas(clone, {
-                scale: 3,                  
-                useCORS: true,             
-                backgroundColor: '#ffffff', 
-                windowWidth: width,        
-                windowHeight: height       
-            }).then(canvas => {
-                const a = document.createElement('a');
-                a.download = `Peixe-Voador-HD-${new Date().toISOString().slice(0,10)}.png`;
-                a.href = canvas.toDataURL('image/png', 1.0);
-                a.click();
-                
-                document.body.removeChild(ghostWrapper);
-            }).catch(err => {
-                console.error("Erro no html2canvas:", err);
-                alert("Erro ao exportar. Tente novamente.");
-                if (document.body.contains(ghostWrapper)) {
-                    document.body.removeChild(ghostWrapper);
-                }
-            });
-        }, 150);
-    });
+        const a = document.createElement('a');
+        a.download = `Peixe-Voador-HD-${new Date().toISOString().slice(0, 10)}.png`;
+        a.href = canvas.toDataURL('image/png', 1.0);
+        a.click();
+    };
+    img.onerror = () => {
+        URL.revokeObjectURL(url);
+        alert('Erro ao gerar a imagem HD.');
+    };
+    img.src = url;
 });
-				
-        
-        const fileIn = document.getElementById('load-file-input');
-        document.getElementById('load-json-btn').addEventListener('click', () => fileIn.click());
-        fileIn.addEventListener('change', e => {
-            const r = new FileReader();
-            r.onload = ev => {
-                try {
-                    const d = JSON.parse(ev.target.result);
-                    // Migração de dados antigos para nova estrutura plana, se necessário
-                    let newData = d.data || d;
-                    
-                    // Se estiver no formato antigo com "solutions" array
-                    Object.keys(newData.causes).forEach(k => {
-                        const list = newData.causes[k];
-                        if (list.length > 0 && list[0].solutions !== undefined) {
-                            // Converter formato antigo para novo
-                            const flatList = [];
-                            list.forEach(item => {
-                                flatList.push({ text: item.text });
-                                if (item.solutions && item.solutions.length) {
-                                    item.solutions.forEach(sol => flatList.push({ text: '* ' + sol }));
-                                }
-                            });
-                            newData.causes[k] = flatList;
+
+const fileIn = document.getElementById('load-file-input');
+document.getElementById('load-json-btn').addEventListener('click', () => fileIn.click());
+fileIn.addEventListener('change', e => {
+    if (!e.target.files[0]) return;
+    const r = new FileReader();
+    r.onload = ev => {
+        try {
+            const d = JSON.parse(ev.target.result);
+            let newData = d.data || d;
+
+            Object.keys(newData.causes || {}).forEach(k => {
+                const list = newData.causes[k];
+                if (list.length > 0 && list[0].solutions !== undefined) {
+                    const flatList = [];
+                    list.forEach(item => {
+                        flatList.push({ text: item.text });
+                        if (item.solutions && item.solutions.length) {
+                            item.solutions.forEach(sol => flatList.push({ text: '* ' + sol }));
                         }
                     });
+                    newData.causes[k] = flatList;
+                }
+            });
 
-                    diagramData = newData;
-                    document.getElementById('effect-input').value = diagramData.effect || '';
-                    renderDiagram(); 
-                } catch(err) { alert('JSON Inválido'); console.error(err); }
+            diagramData = {
+                effect: newData.effect || '',
+                sector: newData.sector || 'generic',
+                causes: {
+                    customers: newData.causes?.customers || [],
+                    actors: newData.causes?.actors || [],
+                    transformation: newData.causes?.transformation || [],
+                    worldview: newData.causes?.worldview || [],
+                    owners: newData.causes?.owners || [],
+                    environment: newData.causes?.environment || []
+                }
             };
-            r.readAsText(e.target.files[0]);
-            e.target.value = '';
-        });
+            document.getElementById('effect-input').value = diagramData.effect;
+            renderDiagram();
+        } catch (err) {
+            alert('JSON Inválido');
+            console.error(err);
+        }
+    };
+    r.readAsText(e.target.files[0]);
+    e.target.value = '';
+});
 
-        document.getElementById('effect-input').addEventListener('input', e => {
-            diagramData.effect = e.target.value; renderDiagram();
-        });
-        
-        // Inicialização
-        renderInputPanels();
-        renderDiagram();
+document.getElementById('effect-input').addEventListener('input', e => {
+    diagramData.effect = e.target.value;
+    renderDiagram();
+});
+
+// Inicialização
+renderDiagram();
+if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => renderDiagram());
+}
+
 // --- LÓGICA DO ASSISTENTE (WIZARD) ---
 
-// Configuração do Roteiro
 const wizardSteps = [
     {
         id: 'problem', icon: '🎯', label: 'Problema',
@@ -1200,7 +1419,6 @@ const wizardSteps = [
         id: 'customers', icon: '👤', label: 'C - Clientes',
         title: 'Clientes e Beneficiários',
         desc: 'Causas relacionadas ao impacto da transformação sobre as pessoas. O foco é onde o sistema falha em entregar valor.',
-        // MUDANÇA: Foco na necessidade não atendida, não apenas na reclamação
         q1: 'Quem é o grupo prejudicado ou negligenciado?', ph1: 'Ex: O Aluno, O Paciente...',
         q2: 'Qual expectativa ou requisito essencial deles não está sendo atendido?', ph2: 'Ex: não recebe feedback personalizado, enfrenta barreira de acesso...'
     },
@@ -1208,7 +1426,6 @@ const wizardSteps = [
         id: 'actors', icon: '🎭', label: 'A - Atores',
         title: 'Atores e Executores',
         desc: 'Causas ligadas à competência e execução. O problema não é a pessoa, mas o que falta para ela performar.',
-        // MUDANÇA: Foco na falta de capacidade/recurso 
         q1: 'Quem executa (ou deveria executar) essa tarefa?', ph1: 'Ex: A Secretaria, O Técnico...',
         q2: 'O que falta para eles realizarem o trabalho corretamente (Treino, Perfil, Ferramenta)?', ph2: 'Ex: não possui treinamento na nova ferramenta, está sobrecarregado...'
     },
@@ -1216,7 +1433,6 @@ const wizardSteps = [
         id: 'transformation', icon: '⚙️', label: 'T - Transformação',
         title: 'Transformação (Processos)',
         desc: 'Causas ligadas ao desenho do processo. Foque na falha do método, não na pessoa.',
-        // MUDANÇA: Foco na estrutura do processo de conversão 
         q1: 'Qual etapa ou atividade específica do processo apresenta falha?', ph1: 'Ex: A validação do cadastro...',
         q2: 'Qual é a falha no desenho ou método desta etapa?', ph2: 'Ex: é excessivamente manual, não possui critérios claros de aceitação...'
     },
@@ -1224,7 +1440,6 @@ const wizardSteps = [
         id: 'worldview', icon: '🌍', label: 'W - Visão de Mundo',
         title: 'Visão de Mundo (Cultura)',
         desc: 'Causas ligadas a crenças e resistências. O que torna o sistema sem sentido para as pessoas?',
-        // MUDANÇA: Foco na suposição conflitante 
         q1: 'Qual grupo possui uma visão ou crença contrária ao projeto?', ph1: 'Ex: Os professores antigos, A cultura da empresa...',
         q2: 'Qual suposição ou valor cultural deles gera resistência à mudança?', ph2: 'Ex: acredita que o sistema tira sua autonomia, valoriza a tradição sobre a agilidade...'
     },
@@ -1232,7 +1447,6 @@ const wizardSteps = [
         id: 'owners', icon: '👑', label: 'O - Donos',
         title: 'Donos e Liderança',
         desc: 'Causas ligadas à governança e poder. O que a liderança deixou de fazer ou prover?',
-        // MUDANÇA: Foco na responsabilidade e recursos [cite: 21, 24]
         q1: 'Qual nível de liderança ou área tem poder de decisão aqui?', ph1: 'Ex: A Diretoria Financeira, A Reitoria...',
         q2: 'Qual recurso, decisão ou prioridade eles deixaram de fornecer?', ph2: 'Ex: não priorizou o orçamento necessário, não definiu a política clara...'
     },
@@ -1240,7 +1454,6 @@ const wizardSteps = [
         id: 'environment', icon: '🚧', label: 'E - Ambiente',
         title: 'Ambiente Externo',
         desc: 'Causas impostas de fora (Leis, Mercado, Natureza). O que nos limita rigidamente?',
-        // MUDANÇA: Foco na restrição determinativa ou normativa [cite: 26, 27]
         q1: 'Qual fator externo ou regulatório impõe limites ao sistema?', ph1: 'Ex: A Lei Geral de Proteção de Dados, A flutuação do Dólar...',
         q2: 'Qual restrição específica este fator impõe que impede a solução ideal?', ph2: 'Ex: proíbe o armazenamento de dados locais, encarece os insumos...'
     }
@@ -1255,22 +1468,21 @@ function openWizard() {
 }
 
 function closeWizard() {
-    if(confirm('Sair do assistente? Os dados não salvos no botão "Adicionar" serão perdidos.')) {
+    if (confirm('Sair do assistente? Os dados não salvos no botão "Adicionar" serão perdidos.')) {
         document.getElementById('wizard-modal').classList.add('hidden');
     }
 }
 
 function finishWizard() {
     document.getElementById('wizard-modal').classList.add('hidden');
-    renderDiagram(); // Atualiza o diagrama principal
-    renderInputPanels();
-    updateBiasAnalysis();
+    document.getElementById('effect-input').value = diagramData.effect || '';
+    renderDiagram();
 }
 
 function renderWizardMenu() {
     const menu = document.getElementById('wizard-menu');
     menu.innerHTML = wizardSteps.map((step, idx) => `
-        <button onclick="goToWizardStep(${idx})" 
+        <button onclick="goToWizardStep(${idx})"
             class="w-full text-left px-3 py-3 rounded flex items-center gap-3 transition ${currentWizardStepIdx === idx ? 'bg-slate-700 text-white font-bold shadow' : 'hover:bg-slate-700/50 text-slate-400'}">
             <span class="text-xl">${step.icon}</span>
             <span class="text-sm">${step.label}</span>
@@ -1281,47 +1493,38 @@ function renderWizardMenu() {
 function goToWizardStep(idx) {
     currentWizardStepIdx = idx;
     const step = wizardSteps[idx];
-    
-    // Atualiza UI Fixa
+
     renderWizardMenu();
     document.getElementById('wizard-step-tag').textContent = `ETAPA ${idx + 1}/${wizardSteps.length}`;
     document.getElementById('wizard-step-title').textContent = step.title;
     document.getElementById('wizard-step-desc').textContent = step.desc;
 
-    // Reseta inputs
     document.getElementById('wiz-input-q1').value = '';
     document.getElementById('wiz-input-q2').value = '';
     document.getElementById('wiz-input-q3').value = '';
     document.getElementById('wiz-solution-area').classList.add('hidden');
     document.getElementById('wiz-preview').textContent = 'Preencha os campos acima...';
 
-    // Alterna entre formulário de problema e de causas
     if (step.type === 'problem') {
         document.getElementById('wizard-form-problem').classList.remove('hidden');
         document.getElementById('wizard-form-cause').classList.add('hidden');
-        
-        // Carrega valores salvos
+
         document.getElementById('wiz-problem-input').value = diagramData.effect || '';
-        document.getElementById('wiz-sector-select').value = diagramData.sector || 'generic'; // <--- Carrega setor
-        
-        // Auto-save do problema
+        document.getElementById('wiz-sector-select').value = diagramData.sector || 'generic';
+
         document.getElementById('wiz-problem-input').oninput = (e) => {
             diagramData.effect = e.target.value;
         };
-
-        // Auto-save do SETOR (Novo)
         document.getElementById('wiz-sector-select').onchange = (e) => {
             diagramData.sector = e.target.value;
-            console.log("Setor atualizado para:", diagramData.sector); // Para debug
         };
     } else {
         document.getElementById('wizard-form-problem').classList.add('hidden');
         document.getElementById('wizard-form-cause').classList.remove('hidden');
-        
-        // Atualiza Labels e Placeholders
+
         document.getElementById('wiz-q1-label').textContent = step.q1;
         document.getElementById('wiz-input-q1').placeholder = step.ph1;
-        
+
         document.getElementById('wiz-q2-label').textContent = step.q2;
         document.getElementById('wiz-input-q2').placeholder = step.ph2;
 
@@ -1329,7 +1532,6 @@ function goToWizardStep(idx) {
     }
 }
 
-// Atualiza o preview em tempo real
 ['wiz-input-q1', 'wiz-input-q2'].forEach(id => {
     document.getElementById(id).addEventListener('input', updateWizardPreview);
 });
@@ -1338,11 +1540,10 @@ function updateWizardPreview() {
     const v1 = document.getElementById('wiz-input-q1').value.trim();
     const v2 = document.getElementById('wiz-input-q2').value.trim();
     const preview = document.getElementById('wiz-preview');
-    
-    if(!v1 && !v2) {
+
+    if (!v1 && !v2) {
         preview.textContent = 'Preencha os campos acima...';
     } else {
-        // Lógica simples de concatenação
         preview.textContent = `${v1} ${v2}`;
     }
 }
@@ -1351,7 +1552,7 @@ function addWizardItem() {
     const step = wizardSteps[currentWizardStepIdx];
     const v1 = document.getElementById('wiz-input-q1').value.trim();
     const v2 = document.getElementById('wiz-input-q2').value.trim();
-    const v3 = document.getElementById('wiz-input-q3').value.trim(); // Solução
+    const v3 = document.getElementById('wiz-input-q3').value.trim();
 
     if (!v1 || !v2) {
         alert('Por favor, responda as duas perguntas principais.');
@@ -1359,23 +1560,18 @@ function addWizardItem() {
     }
 
     const finalCause = `${v1} ${v2}`;
-
-    // 1. Adiciona a Causa
     if (!diagramData.causes[step.id]) diagramData.causes[step.id] = [];
     diagramData.causes[step.id].push({ text: finalCause });
 
-    // 2. Adiciona a Solução (se houver)
     if (v3) {
         diagramData.causes[step.id].push({ text: `* ${v3}` });
     }
 
-    // Feedback Visual
     const btn = document.querySelector('#wizard-form-cause button');
     const originalText = btn.innerHTML;
     btn.innerHTML = `<span class="text-emerald-300">✓ Adicionado!</span>`;
     setTimeout(() => btn.innerHTML = originalText, 1000);
 
-    // Limpa
     document.getElementById('wiz-input-q1').value = '';
     document.getElementById('wiz-input-q2').value = '';
     document.getElementById('wiz-input-q3').value = '';
@@ -1383,14 +1579,13 @@ function addWizardItem() {
     updateWizardPreview();
     document.getElementById('wiz-input-q1').focus();
 
-    // Atualiza Lista
     renderWizardList(step.id);
 }
 
 function renderWizardList(key) {
     const list = document.getElementById('wiz-items-list');
     const items = diagramData.causes[key] || [];
-    
+
     if (items.length === 0) {
         list.innerHTML = `<div class="text-center text-slate-400 py-4 border-2 border-dashed border-slate-200 rounded">Nenhum item adicionado nesta categoria ainda.</div>`;
         return;
@@ -1399,9 +1594,9 @@ function renderWizardList(key) {
     list.innerHTML = items.map((item, idx) => {
         const isSolution = item.text.startsWith('*');
         return `
-        <div class="flex justify-between items-center bg-white p-3 rounded border border-slate-200 shadow-sm ${isSolution ? 'border-l-4 border-l-emerald-400 bg-emerald-50/30' : ''}">
+        <div class="flex justify-between items-center bg-white p-3 rounded border border-slate-200 shadow-sm ${isSolution ? 'border-l-4 border-l-emerald-400 bg-emerald-50/30 ml-4' : ''}">
             <div class="text-sm text-slate-700 ${isSolution ? 'text-emerald-800 italic' : ''}">
-                ${item.text}
+                ${esc(item.text)}
             </div>
             <button onclick="removeWizardItem('${key}', ${idx})" class="text-slate-400 hover:text-red-500 font-bold px-2">×</button>
         </div>
@@ -1412,295 +1607,238 @@ function removeWizardItem(key, idx) {
     diagramData.causes[key].splice(idx, 1);
     renderWizardList(key);
 }
-    </script>
-	    <script src="https://cdnjs.cloudflare.com/ajax/libs/lz-string/1.4.4/lz-string.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-    <script src="https://unpkg.com/html5-qrcode"></script>
 
-    <div id="gente-comm-module" class="fixed bottom-0 left-0 w-full bg-slate-900 border-t border-slate-700 p-3 shadow-[0_-10px_15px_-3px_rgba(0,0,0,0.5)] z-[60]">
-        <div class="max-w-5xl mx-auto">
-            <div class="flex items-center justify-between mb-2">
-                <h3 class="text-[9px] font-bold text-slate-400 uppercase tracking-[0.2em] flex items-center gap-2">
-                    <span class="animate-pulse">📡</span> Protocolo de Sincronia GENTE
-                </h3>
-                <button onclick="toggleGenteInterface()" class="text-white text-xs p-1 px-2 hover:bg-slate-800 rounded transition">
-                    <span id="gente-toggle-icon">▲</span>
-                </button>
-            </div>
-                        <div id="gente-interface-body" class="hidden">
-                <div class="grid grid-cols-3 gap-2 mb-3">
-                    <button onclick="gerarSaidaGente()" class="bg-slate-700 text-white text-[10px] font-bold py-2 rounded border border-slate-600 transition active:scale-95">📤 Gerar QR</button>
-                    <button onclick="iniciarLeitorGente()" class="bg-indigo-600 text-white text-[10px] font-bold py-2 rounded transition active:scale-95">📷 Câmara</button>
-                    <button onclick="colarCodigoGente()" class="bg-amber-700 text-white text-[10px] font-bold py-2 rounded transition active:scale-95">📋 Colar</button>
-                </div>
-                
-                <div class="flex flex-col items-center">
-                    <div id="gente-qrcode-output" class="mt-2 empty:hidden bg-white p-2 rounded-lg w-fit border-4 border-white shadow-lg transition-transform hover:scale-105"></div>
-                </div>
-                
-                <div id="gente-reader" class="mt-2 rounded-lg overflow-hidden border border-slate-500 hidden mx-auto max-w-[250px] bg-black"></div>
-            </div>
+// --- PROTOCOLO GENTE ---
 
-        </div>
-    </div>
+const CONFIG_GENTE = {
+    nome: "PEIXE-VOADOR",
+    selectorDados: () => {
+        const stats = updateBiasAnalysis();
+        const temConflito = (stats.total > 3 && (stats.sPerc < 20 || stats.hPerc < 20));
 
-    <div id="qr-modal-fullscreen" class="fixed inset-0 bg-slate-900/95 z-[9999] hidden flex-col items-center justify-center p-6 backdrop-blur-sm transition-all">
-        <button onclick="fecharQRFullscreen()" class="absolute top-6 right-6 text-white text-4xl font-bold hover:text-slate-300 transition-colors">&times;</button>
-        <p class="text-slate-300 text-xs uppercase tracking-widest mb-4 font-bold animate-pulse">Aproxime a Câmera</p>
-        
-        <div id="qr-modal-content" class="bg-white p-4 rounded-xl shadow-[0_0_40px_rgba(255,255,255,0.1)] w-full max-w-md flex justify-center items-center aspect-square">
-        </div>
-        
-        <p class="text-slate-400 text-[10px] mt-6 text-center max-w-xs">
-            Dica: Aumente o brilho do ecrã se a leitura estiver demorando.
-        </p>
-    </div>
+        let count = 0;
+        Object.values(diagramData.causes).forEach(arr => count += arr.length);
 
-    <script>
-    const CONFIG_GENTE = {
-        nome: "PEIXE-VOADOR",
-        selectorDados: () => {
-            // EXPORTAÇÃO PARA O HUB (Ultra Dieta)
-            const stats = updateBiasAnalysis();
-            const temConflito = (stats.total > 3 && (stats.sPerc < 20 || stats.hPerc < 20));
-            
-            let count = 0;
-            Object.values(diagramData.causes).forEach(arr => count += arr.length);
+        const tituloCurto = diagramData.effect ?
+            diagramData.effect.substring(0, 25) + "..." :
+            "Análise Sistémica Padrão";
 
-            const tituloCurto = diagramData.effect ? 
-                diagramData.effect.substring(0, 25) + "..." : 
-                "Análise Sistémica Padrão";
-
-            return {
-                tit: tituloCurto,       
-                met: [`Setor:${diagramData.sector}`, `Soft:${stats.sPerc}%`, `Hard:${stats.hPerc}%`],   
-                qta: count, 
-                cnf: temConflito        
-            };
-        }
-    };
-
-    function repararDadosGente(dados) {
-        if (dados.origem === "FORENSE") {
-            const c = dados.conteudo;
-            
-            // IMPORTAÇÃO DE TELEMETRIA DO FORENSE
-            if (c.tit) {
-                diagramData.effect = "Forense: " + c.tit;
-                document.getElementById('effect-input').value = diagramData.effect;
-            }
-            
-            if (c.met && c.met.length > 0) {
-                c.met.forEach(m => {
-                    diagramData.causes.environment.push({ text: "Diretriz Matriz: " + m });
-                });
-            }
-            
-            if (c.cnf) {
-                diagramData.causes.worldview.push({ text: "Alerta de Tensão Estratégica detetado na auditoria." });
-            }
-
-            renderDiagram();
-            renderInputPanels();
-            updateBiasAnalysis();
-            alert("Dados base do Forense importados para o diagrama com sucesso!");
-        } else {
-            alert(`Sincronização concluída! Dados recebidos de: [${dados.origem}].`);
-        }
+        return {
+            tit: tituloCurto,
+            met: [`Setor:${diagramData.sector}`, `Soft:${stats.sPerc}%`, `Hard:${stats.hPerc}%`],
+            qta: count,
+            cnf: temConflito
+        };
     }
+};
 
-    let scannerGente = null;
+function repararDadosGente(dados) {
+    if (dados.origem === "FORENSE") {
+        const c = dados.conteudo;
 
-    function toggleGenteInterface() {
-        const body = document.getElementById('gente-interface-body');
-        const icon = document.getElementById('gente-toggle-icon');
-        const isHidden = body.classList.contains('hidden');
-        body.classList.toggle('hidden');
-        icon.innerText = isHidden ? '▼' : '▲';
-        if (!isHidden) fecharScannerGente();
-    }
+        if (c.tit) {
+            diagramData.effect = "Forense: " + c.tit;
+            document.getElementById('effect-input').value = diagramData.effect;
+        }
 
-    function gerarSaidaGente() {
-        fecharScannerGente();
-        const dados = CONFIG_GENTE.selectorDados();
-        if (!dados) return alert("⚠️ Nenhum dado no diagrama para exportar.");
-        
-        try {
-            const payload = { origem: CONFIG_GENTE.nome, timestamp: new Date().toISOString(), conteudo: dados };
-            const comprimido = LZString.compressToBase64(JSON.stringify(payload));
-            const textoFinal = "G3!" + comprimido;
-            
-            const container = document.getElementById("gente-qrcode-output");
-            container.innerHTML = ""; 
-
-            let tamanhoQR = 200; 
-            if (textoFinal.length > 500) tamanhoQR = 300;
-            if (textoFinal.length > 1000) tamanhoQR = 450;
-            if (textoFinal.length > 1500) tamanhoQR = 600;
-
-            new QRCode(container, { 
-                text: textoFinal, 
-                width: tamanhoQR, 
-                height: tamanhoQR, 
-                correctLevel : QRCode.CorrectLevel.L
+        if (c.met && c.met.length > 0) {
+            c.met.forEach(m => {
+                diagramData.causes.environment.push({ text: "Diretriz Matriz: " + m });
             });
-
-            setTimeout(() => {
-                const qrCanvas = container.querySelector("canvas");
-                const qrImage = container.querySelector("img");
-                
-                if (qrCanvas) { qrCanvas.style.maxWidth = "200px"; qrCanvas.style.height = "auto"; }
-                if (qrImage) { qrImage.style.maxWidth = "200px"; qrImage.style.height = "auto"; }
-                
-                container.style.cursor = "pointer";
-                container.setAttribute("onclick", "abrirQRFullscreen()");
-                container.title = "Toque para ampliar";
-                
-                if (!document.getElementById("aviso-clique-qr")) {
-                    const aviso = document.createElement("div");
-                    aviso.id = "aviso-clique-qr";
-                    aviso.className = "text-[9px] text-slate-400 text-center mt-2 w-full animate-pulse";
-                    aviso.innerText = "👆 Toque no QR Code para ampliar ou Copiar";
-                    
-                    const btnCopy = document.createElement("button");
-                    btnCopy.className = "mt-2 bg-slate-700 text-white text-[9px] px-2 py-1 rounded w-full";
-                    btnCopy.innerText = "📋 Copiar Código G3!";
-                    btnCopy.onclick = (e) => {
-                        e.stopPropagation();
-                        navigator.clipboard.writeText(textoFinal).then(() => alert("Código copiado! Pode colar no Hub."));
-                    };
-
-                    container.parentNode.appendChild(aviso);
-                    container.parentNode.appendChild(btnCopy);
-                }
-            }, 50);
-
-        } catch (e) { 
-            alert("Erro na geração: " + e.message); 
         }
+
+        if (c.cnf) {
+            diagramData.causes.worldview.push({ text: "Alerta de Tensão Estratégica detetado na auditoria." });
+        }
+
+        renderDiagram();
+        alert("Dados base do Forense importados para o diagrama com sucesso!");
+    } else {
+        alert(`Sincronização concluída! Dados recebidos de: [${dados.origem}].`);
     }
+}
 
-    function abrirQRFullscreen() {
-        const containerOrigem = document.getElementById("gente-qrcode-output");
-        const containerDestino = document.getElementById("qr-modal-content");
-        const modal = document.getElementById("qr-modal-fullscreen");
+let scannerGente = null;
 
-        if (!containerOrigem.innerHTML) return;
+function toggleGenteInterface() {
+    const body = document.getElementById('gente-interface-body');
+    const icon = document.getElementById('gente-toggle-icon');
+    const isHidden = body.classList.contains('hidden');
+    body.classList.toggle('hidden');
+    icon.innerText = isHidden ? '▼' : '▲';
+    if (!isHidden) fecharScannerGente();
+}
 
-        containerDestino.innerHTML = "";
-        const canvasOrigem = containerOrigem.querySelector("canvas");
-        const imgOrigem = containerOrigem.querySelector("img");
-        
-        let urlImagem = "";
-        if (canvasOrigem) {
-            urlImagem = canvasOrigem.toDataURL("image/png");
-        } else if (imgOrigem && imgOrigem.src) {
-            urlImagem = imgOrigem.src;
-        }
+function gerarSaidaGente() {
+    fecharScannerGente();
+    const dados = CONFIG_GENTE.selectorDados();
+    if (!dados) return alert("⚠️ Nenhum dado no diagrama para exportar.");
 
-        if (urlImagem) {
-            const novaImg = document.createElement("img");
-            novaImg.src = urlImagem;
-            novaImg.className = "w-full h-auto object-contain"; 
-            containerDestino.appendChild(novaImg);
-        } else {
-            containerDestino.innerHTML = containerOrigem.innerHTML;
-        }
+    try {
+        const payload = { origem: CONFIG_GENTE.nome, timestamp: new Date().toISOString(), conteudo: dados };
+        const comprimido = LZString.compressToBase64(JSON.stringify(payload));
+        const textoFinal = "G3!" + comprimido;
 
-        modal.classList.remove("hidden");
-        modal.classList.add("flex");
-    }
+        const container = document.getElementById("gente-qrcode-output");
+        container.innerHTML = "";
 
-    function fecharQRFullscreen() {
-        const modal = document.getElementById("qr-modal-fullscreen");
-        modal.classList.add("hidden");
-        modal.classList.remove("flex");
-        document.getElementById("qr-modal-content").innerHTML = ""; 
-    }
+        let tamanhoQR = 200;
+        if (textoFinal.length > 500) tamanhoQR = 300;
+        if (textoFinal.length > 1000) tamanhoQR = 450;
+        if (textoFinal.length > 1500) tamanhoQR = 600;
 
-    function iniciarLeitorGente() {
-        const readerElement = document.getElementById("gente-reader");
-        document.getElementById("gente-qrcode-output").innerHTML = "";
-        
-        const aviso = document.getElementById("aviso-clique-qr");
-        if(aviso) {
-            aviso.remove();
-            if(aviso.nextElementSibling) aviso.nextElementSibling.remove();
-        }
-
-        readerElement.classList.remove("hidden");
-        scannerGente = new Html5Qrcode("gente-reader");
-        scannerGente.start({ facingMode: "environment" }, { fps: 10, qrbox: 200 }, (text) => {
-            if (text.startsWith("G3!")) {
-                try {
-                    const descompactado = LZString.decompressFromBase64(text.substring(3));
-                    const dados = JSON.parse(descompactado);
-                    
-                    if(typeof repararDadosGente === "function") {
-                        repararDadosGente(dados); 
-                    }
-                    
-                    fecharScannerGente();
-                } catch (e) { alert("Erro ao processar dados transferidos."); }
-            }
-        }).catch(err => { 
-            alert("Erro na câmara: " + err); 
-            readerElement.classList.add("hidden"); 
+        new QRCode(container, {
+            text: textoFinal,
+            width: tamanhoQR,
+            height: tamanhoQR,
+            correctLevel: QRCode.CorrectLevel.L
         });
-    }
-    // --- IMPORTAÇÃO VIA ÁREA DE TRANSFERÊNCIA ---
-    function colarCodigoGente() {
-        fecharScannerGente(); // Desliga a câmara se estiver ligada
-        document.getElementById("gente-qrcode-output").innerHTML = "";
-        
-        // Limpa avisos residuais do gerador
-        const aviso = document.getElementById("aviso-clique-qr");
-        if(aviso) {
-            aviso.remove();
-            if(aviso.nextElementSibling) aviso.nextElementSibling.remove();
-        }
 
-        // Pede o código ao utilizador
-        const codigo = prompt("Cole aqui o código G3! copiado da outra ferramenta:");
-        
-        if (codigo && codigo.trim() !== "") {
-            const text = codigo.trim();
-            if (text.startsWith("G3!")) {
-                try {
-                    const descompactado = LZString.decompressFromBase64(text.substring(3));
-                    const dados = JSON.parse(descompactado);
-                    
-                    if(typeof repararDadosGente === "function") {
-                        repararDadosGente(dados); 
-                    }
-                } catch (e) { 
-                    alert("Erro ao processar dados transferidos. O código pode estar corrompido."); 
-                }
-            } else {
-                alert("Aviso: O texto colado não é válido (Falta a assinatura G3! no início).");
+        setTimeout(() => {
+            const qrCanvas = container.querySelector("canvas");
+            const qrImage = container.querySelector("img");
+
+            if (qrCanvas) { qrCanvas.style.maxWidth = "200px"; qrCanvas.style.height = "auto"; }
+            if (qrImage) { qrImage.style.maxWidth = "200px"; qrImage.style.height = "auto"; }
+
+            container.style.cursor = "pointer";
+            container.setAttribute("onclick", "abrirQRFullscreen()");
+            container.title = "Toque para ampliar";
+
+            if (!document.getElementById("aviso-clique-qr")) {
+                const aviso = document.createElement("div");
+                aviso.id = "aviso-clique-qr";
+                aviso.className = "text-[9px] text-slate-400 text-center mt-2 w-full animate-pulse";
+                aviso.innerText = "👆 Toque no QR Code para ampliar ou Copiar";
+
+                const btnCopy = document.createElement("button");
+                btnCopy.className = "mt-2 bg-slate-700 text-white text-[9px] px-2 py-1 rounded w-full";
+                btnCopy.innerText = "📋 Copiar Código G3!";
+                btnCopy.onclick = (e) => {
+                    e.stopPropagation();
+                    navigator.clipboard.writeText(textoFinal).then(() => alert("Código copiado! Pode colar no Hub."));
+                };
+
+                container.parentNode.appendChild(aviso);
+                container.parentNode.appendChild(btnCopy);
             }
-        }
+        }, 50);
+
+    } catch (e) {
+        alert("Erro na geração: " + e.message);
+    }
+}
+
+function abrirQRFullscreen() {
+    const containerOrigem = document.getElementById("gente-qrcode-output");
+    const containerDestino = document.getElementById("qr-modal-content");
+    const modal = document.getElementById("qr-modal-fullscreen");
+
+    if (!containerOrigem.innerHTML) return;
+
+    containerDestino.innerHTML = "";
+    const canvasOrigem = containerOrigem.querySelector("canvas");
+    const imgOrigem = containerOrigem.querySelector("img");
+
+    let urlImagem = "";
+    if (canvasOrigem) {
+        urlImagem = canvasOrigem.toDataURL("image/png");
+    } else if (imgOrigem && imgOrigem.src) {
+        urlImagem = imgOrigem.src;
     }
 
-    function fecharScannerGente() {
-        if (scannerGente && scannerGente.isScanning) {
-            scannerGente.stop().then(() => { 
-                document.getElementById("gente-reader").classList.add("hidden"); 
-            }).catch(() => {});
-        } else { 
-            document.getElementById("gente-reader").classList.add("hidden"); 
+    if (urlImagem) {
+        const novaImg = document.createElement("img");
+        novaImg.src = urlImagem;
+        novaImg.className = "w-full h-auto object-contain";
+        containerDestino.appendChild(novaImg);
+    } else {
+        containerDestino.innerHTML = containerOrigem.innerHTML;
+    }
+
+    modal.classList.remove("hidden");
+    modal.classList.add("flex");
+}
+
+function fecharQRFullscreen() {
+    const modal = document.getElementById("qr-modal-fullscreen");
+    modal.classList.add("hidden");
+    modal.classList.remove("flex");
+    document.getElementById("qr-modal-content").innerHTML = "";
+}
+
+function iniciarLeitorGente() {
+    const readerElement = document.getElementById("gente-reader");
+    document.getElementById("gente-qrcode-output").innerHTML = "";
+
+    const aviso = document.getElementById("aviso-clique-qr");
+    if (aviso) {
+        aviso.remove();
+        if (aviso.nextElementSibling) aviso.nextElementSibling.remove();
+    }
+
+    readerElement.classList.remove("hidden");
+    scannerGente = new Html5Qrcode("gente-reader");
+    scannerGente.start({ facingMode: "environment" }, { fps: 10, qrbox: 200 }, (text) => {
+        if (text.startsWith("G3!")) {
+            try {
+                const descompactado = LZString.decompressFromBase64(text.substring(3));
+                const dados = JSON.parse(descompactado);
+
+                if (typeof repararDadosGente === "function") {
+                    repararDadosGente(dados);
+                }
+
+                fecharScannerGente();
+            } catch (e) { alert("Erro ao processar dados transferidos."); }
+        }
+    }).catch(err => {
+        alert("Erro na câmara: " + err);
+        readerElement.classList.add("hidden");
+    });
+}
+
+function colarCodigoGente() {
+    fecharScannerGente();
+    document.getElementById("gente-qrcode-output").innerHTML = "";
+
+    const aviso = document.getElementById("aviso-clique-qr");
+    if (aviso) {
+        aviso.remove();
+        if (aviso.nextElementSibling) aviso.nextElementSibling.remove();
+    }
+
+    const codigo = prompt("Cole aqui o código G3! copiado da outra ferramenta:");
+
+    if (codigo && codigo.trim() !== "") {
+        const text = codigo.trim();
+        if (text.startsWith("G3!")) {
+            try {
+                const descompactado = LZString.decompressFromBase64(text.substring(3));
+                const dados = JSON.parse(descompactado);
+
+                if (typeof repararDadosGente === "function") {
+                    repararDadosGente(dados);
+                }
+            } catch (e) {
+                alert("Erro ao processar dados transferidos. O código pode estar corrompido.");
+            }
+        } else {
+            alert("Aviso: O texto colado não é válido (Falta a assinatura G3! no início).");
         }
     }
-    </script>
+}
+
+function fecharScannerGente() {
+    if (scannerGente && scannerGente.isScanning) {
+        scannerGente.stop().then(() => {
+            document.getElementById("gente-reader").classList.add("hidden");
+        }).catch(() => {});
+    } else {
+        document.getElementById("gente-reader").classList.add("hidden");
+    }
+}
+</script>
 
 </body>
 </html>
-
-
-
-
-
-
-
-
-
