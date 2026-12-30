@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>PDF → edição → PDF</title>
+<link id="webFonts" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Arimo:ital,wght@0,400;0,700;1,400;1,700&family=Caladea:ital,wght@0,400;0,700;1,400;1,700&family=Carlito:ital,wght@0,400;0,700;1,400;1,700&family=Cousine:ital,wght@0,400;0,700;1,400;1,700&family=Roboto:ital,wght@0,400;0,700;1,400;1,700&family=Tinos:ital,wght@0,400;0,700;1,400;1,700&family=Open+Sans:ital,wght@0,400;0,700;1,400;1,700&family=Lato:ital,wght@0,400;0,700;1,400;1,700&family=Montserrat:ital,wght@0,400;0,700;1,400;1,700&display=swap">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📕</text></svg>">
 <style>
   :root {
@@ -208,6 +209,10 @@
     .fx-tbl-wrap { border: 0 !important; padding: 0 !important; background: #fff !important; }
   }
 
+  .fx-t.fx-over { outline: 1px dashed #c0392b; }
+  .fx-t[data-font] span { font-family: inherit !important; }
+  @media print { .fx-t.fx-over { outline: 0; } }
+
   /* ---- impressão ---- */
   @media print {
     body { background: #fff; }
@@ -284,7 +289,7 @@
     <div class="tb-panel active" data-panel="home">
       <div class="group">
         <select id="pdfMode" title="Especialista de leitura do PDF">
-          <option value="auto" selected>Auto — especialista automático</option>
+          <option value="auto" selected>Auto — fiel ao original</option>
           <option value="fluxo">Word — texto e tabelas editáveis</option>
           <option value="fiel">Formulário — visual fiel editável</option>
           <option value="scan">Digitalização — foto + OCR / cobertura</option>
@@ -455,6 +460,7 @@
     <div class="tb-panel tb-panel-ctx" data-panel="visual">
       <div class="group">
         <span class="lbl">Texto:</span>
+        <select id="fxFont" title="Fonte do bloco"><option value="">Fonte original</option><option value="Arimo">Arimo</option><option value="Caladea">Caladea</option><option value="Carlito">Carlito</option><option value="Cousine">Cousine</option><option value="Roboto">Roboto</option><option value="Tinos">Tinos</option><option value="Open Sans">Open Sans</option><option value="Lato">Lato</option><option value="Montserrat">Montserrat</option></select>
         <input type="color" id="fxTextColor" value="#000000" title="Cor do texto do bloco visual">
         <span class="lbl">Tam (cqw):</span>
         <input type="number" id="fxFontSize" min="0.5" max="12" step="0.1" style="width:60px;" title="Tamanho proporcional à página">
@@ -472,7 +478,7 @@
 </header>
 
 <p class="hint">
-  Dica: <b>Auto</b> escolhe o módulo especialista: <b>Word</b> (texto, cores e tabelas), <b>Formulário</b> (layout visual fiel sem texto duplicado) ou <b>Digitalização</b> (foto com OCR transparente que cobre o original ao editar). Ao exportar, ative <i>“Gráficos de segundo plano”</i>.
+  Dica: <b>Auto</b> mantém a página como no original. Para reconstruir como texto corrido com tabelas editáveis, escolha <b>Word</b>. Em fotos e digitalizações, use o OCR ou <b>Apagar e reescrever</b>. Ao exportar, ative <i>“Gráficos de segundo plano”</i>.
 </p>
 
 <div class="page-wrapper">
@@ -1730,7 +1736,251 @@ function fxAnalyzeBox(fullData, bgData, W, H, x, y, w, h) {
   return { hasDrawnText, ink: hasDrawnText ? ink : (minBgLum < 180 ? darkBgCol : '#000000'), fill };
 }
 
-async function fxPageHtml(page) {
+/* ---------- blocos por parágrafo e fonte do próprio PDF ---------- */
+/* fonte embutida: vale só para os caracteres já presentes; os demais usam a substituta */
+function fxFontFace(page, name, chars, id) {
+  try {
+    const f = page.commonObjs.get(name);
+    if (!f || !f.data || !f.mimetype || f.type === 'Type3') return null;
+    let bin = '';
+    for (let i = 0; i < f.data.length; i += 0x8000) bin += String.fromCharCode.apply(null, f.data.subarray(i, i + 0x8000));
+    const range = [...chars].map(c => 'U+' + c.codePointAt(0).toString(16)).join(',');
+    return { family: id, src: `url(data:${f.mimetype};base64,${btoa(bin)})`, range };
+  } catch (e) { return null; }
+}
+
+/* fontes públicas (Google Fonts) para o texto novo não destoar do original */
+const FX_NAMES = [[/calibri|carlito/i, 'Carlito'], [/cambria|caladea/i, 'Caladea'], [/arial|helvetica|arimo|liberation ?sans/i, 'Arimo'],
+  [/times|tinos|liberation ?serif/i, 'Tinos'], [/courier|cousine/i, 'Cousine'], [/roboto/i, 'Roboto'],
+  [/open ?sans/i, 'Open Sans'], [/\blato/i, 'Lato'], [/montserrat/i, 'Montserrat']];
+const FX_KIND = { serif: ['Tinos', 'Caladea'], sans: ['Arimo', 'Carlito', 'Roboto'], mono: ['Cousine'] };
+
+async function fxLoadFont(family, style, sample) {
+  try {
+    const got = await Promise.race([document.fonts.load(`${style} 40px '${family}'`, sample), new Promise(ok => setTimeout(() => ok([]), 5000))]);
+    return got.length > 0;
+  } catch (e) { return false; }
+}
+
+/* fonte embutida carregada só para comparar larguras, letra a letra */
+async function fxRefFont(page, name) {
+  try {
+    const f = page.commonObjs.get(name);
+    if (!f || !f.data || f.type === 'Type3') return null;
+    const face = new FontFace('ref-' + name, f.data.slice().buffer);
+    await face.load(); document.fonts.add(face);
+    return face;
+  } catch (e) { return null; }
+}
+
+/* pelo nome; sem nome útil, pela largura mais próxima da original */
+async function fxMatchFonts(page, items, flags) {
+  const match = {}, mc = document.createElement('canvas').getContext('2d');
+  for (const name of new Set(items.map(i => i.font))) {
+    const own = items.filter(i => i.font === name), r = own[0];
+    const style = `${r.i ? 'italic ' : ''}${r.b ? 'bold ' : ''}`, sample = own.map(i => i.str).join('').slice(0, 300);
+    const known = FX_NAMES.find(n => n[0].test((flags[name] || {}).name || ''));
+    let best = null, err = Infinity;
+    /* a marca de serifa do PDF pode errar: quem decide é a largura */
+    const all = r.mono ? FX_KIND.mono : [...FX_KIND.serif, ...FX_KIND.sans];
+    const ref = known ? null : await fxRefFont(page, name);
+    const chars = [...new Set(own.map(i => i.str).join(''))].filter(c => /[\p{L}\p{N}]/u.test(c));
+    const width = (family, c) => { mc.font = `100px '${family}'`; return mc.measureText(c).width; };
+    for (const fam of known ? [known[1]] : all) {
+      if (!await fxLoadFont(fam, style, sample)) continue;
+      let diff = 0, total = 0;
+      if (ref) {
+        await fxLoadFont(fam, '', sample);
+        chars.forEach(c => { const w = width(ref.family, c); diff += Math.abs(width(fam, c) - w); total += w; });
+      } else {
+        own.filter(i => i.str.trim().length > 3).forEach(i => {
+          mc.font = `${style}${i.size}px '${fam}'`;
+          diff += Math.abs(mc.measureText(i.str).width - i.w); total += i.w;
+        });
+      }
+      const e = total ? diff / total : 1;
+      if (e < err) { err = e; best = fam; }
+    }
+    if (ref) document.fonts.delete(ref);
+    match[name] = best;
+  }
+  return match;
+}
+
+/* linha de grade (ou borda) no retângulo: fileira escura que o atravessa por inteiro */
+function fxRule(data, W, H, x0, y0, x1, y1, vertical) {
+  x0 = Math.max(0, Math.round(x0)); y0 = Math.max(0, Math.round(y0));
+  x1 = Math.min(W - 1, Math.round(x1)); y1 = Math.min(H - 1, Math.round(y1));
+  const dark = (x, y) => { const i = (y * W + x) * 4; return data[i] + data[i+1] + data[i+2] < 720; };
+  const [a0, a1, b0, b1] = vertical ? [x0, x1, y0, y1] : [y0, y1, x0, x1];
+  if (b1 - b0 < 2) return null;
+  for (let a = a0; a <= a1; a++) {
+    let n = 0;
+    for (let b = b0; b <= b1; b++) if (vertical ? dark(a, b) : dark(b, a)) n++;
+    if (n >= (b1 - b0 + 1) * 0.95) return a;
+  }
+  return null;
+}
+
+/* itens → segmentos (um trecho de linha dentro da mesma célula) */
+function fxSegments(items, data, W, H) {
+  items.sort((a, b) => a.y - b.y || a.x - b.x);
+  const big = items.filter(it => it.str.trim()), lines = [];
+  /* sobrescritos (º, ª, notas) voltam para a linha a que pertencem */
+  big.sort((a, b) => b.size - a.size || a.y - b.y || a.x - b.x).forEach(it => {
+    const ln = lines.find(l => Math.abs(l.y - it.y) < 2.2) ||
+      lines.find(l => it.size < l.size * 0.8 && l.y - it.y > 0 && l.y - it.y < l.size * 0.65 &&
+        l.items.some(o => it.x - (o.x + o.w) < l.size && o.x - (it.x + it.w) < l.size));
+    if (!ln) { lines.push({ y: it.y, size: it.size, items: [it] }); return; }
+    if (it.size < ln.size * 0.8 && ln.y - it.y > 2.2) {
+      it.sup = true;
+      it.str = it.str.replace(/^o$/, 'º').replace(/^a$/, 'ª').replace(/^1$/, '¹').replace(/^2$/, '²').replace(/^3$/, '³');
+    }
+    ln.items.push(it);
+  });
+  const segs = [];
+  lines.sort((a, b) => a.y - b.y).forEach(ln => {
+    ln.items.sort((a, b) => a.x - b.x);
+    let seg = null;
+    ln.items.forEach(it => {
+      if (seg) {
+        const gap = it.x - seg.right;
+        const split = Math.abs(it.ang - seg.ang) > 0.02 || gap > seg.size * 2.2 ||
+          (gap > seg.size * 0.5 && fxRule(data, W, H, seg.right + 1, seg.y - seg.size, it.x - 1, seg.y + seg.size * 0.25, true) !== null);
+        if (!split) {
+          /* texto desenhado duas vezes (falso negrito) */
+          const last = seg.runs[seg.runs.length - 1];
+          if (Math.abs(it.x - last.x) < seg.size * 0.2 && it.str.trim() === last.str.trim()) return;
+          if (gap > seg.size * 0.15 && !/\s$/.test(last.str) && !/^\s/.test(it.str) && it.str !== 'º' && it.str !== 'ª') last.str += ' ';
+          seg.runs.push(it); seg.right = Math.max(seg.right, it.x + it.w); return;
+        }
+      }
+      seg = { x: it.x, y: ln.y, size: ln.size, ang: it.ang, right: it.x + it.w, runs: [it] };
+      segs.push(seg);
+    });
+  });
+  /* tamanho e linha de base vêm do texto predominante do próprio trecho */
+  segs.forEach(sg => {
+    const main = sg.runs.reduce((a, b) => b.str.length > a.str.length ? b : a);
+    sg.size = main.size; sg.y = main.y;
+  });
+  return segs;
+}
+
+/* segmentos → parágrafos */
+function fxParagraphs(segs, data, W, H) {
+  const rights = segs.map(s => s.right).sort((a, b) => a - b);
+  const bodyRight = rights.length ? rights[Math.floor(rights.length * 0.97)] : W;
+  const text = s => s.runs.map(r => r.str).join('');
+  const bullet = s => /^\s*(?:[•▪◦‣–-]|\d{1,2}[.)]|[a-z]\)|Art\.)\s/.test(text(s));
+  const paras = [];
+  segs.forEach(sg => {
+    const p = paras.find(p => {
+      const a = p.lines[p.lines.length - 1], pitch = sg.y - a.y;
+      if (pitch < a.size * 0.8 || pitch > a.size * 1.9 || Math.abs(a.size - sg.size) > 1) return false;
+      if (Math.abs(sg.ang) > 0.01 || Math.abs(a.ang) > 0.01 || bullet(sg)) return false;
+      if (p.pitch && Math.abs(pitch - p.pitch) > a.size * 0.25) return false;
+      const aligned = Math.abs(sg.x - (p.lines.length > 1 ? p.lines[1].x : a.x)) < sg.size * 0.6;
+      const firstIndent = p.lines.length === 1 && ((a.x > sg.x && a.x - sg.x < sg.size * 6) || (bullet(a) && sg.x > a.x && sg.x - a.x < sg.size * 4));
+      if (!aligned && !firstIndent) return false;
+      if (fxRule(data, W, H, Math.max(a.x, sg.x), a.y + a.size * 0.35, Math.min(a.right, sg.right), sg.y - sg.size, false) !== null) return false;
+      /* só continua se a 1ª palavra desta linha não coubesse na anterior */
+      const word = (text(sg).trim().split(/\s+/)[0] || '').length * sg.size * 0.5;
+      const border = fxRule(data, W, H, a.right + 2, a.y - a.size * 0.9, bodyRight, a.y + a.size * 0.2, true);
+      const limit = border !== null ? border - a.size * 0.5 : Math.max(bodyRight, p.right, sg.right);
+      return a.right + word + a.size * 0.3 > limit - a.size * 0.5;
+    });
+    if (p) { p.pitch = sg.y - p.lines[p.lines.length - 1].y; p.lines.push(sg); p.right = Math.max(p.right, sg.right); }
+    else paras.push({ lines: [sg], right: sg.right, pitch: 0 });
+  });
+  return paras;
+}
+
+function fxBlocks(page, vp, rawItems, fullData, bgData, W, H, fonts, web) {
+  const mc = document.createElement('canvas').getContext('2d');
+  const cqw = v => (v / vp.width * 100).toFixed(3) + 'cqw';
+  const chars = {};
+  rawItems.forEach(i => { const set = chars[i.font] || (chars[i.font] = new Set([' '])); [...i.str].forEach(c => set.add(c)); });
+  Object.keys(chars).forEach((name, n) => {
+    if (fonts[name] === undefined) fonts[name] = fxFontFace(page, name, chars[name], `pdf-${fonts.docId}-${Object.keys(fonts).length}`);
+    else if (fonts[name]) fonts[name].range = [...new Set([...fonts[name].range.split(','), ...[...chars[name]].map(c => 'U+' + c.codePointAt(0).toString(16))])].join(',');
+  });
+  const family = r => {
+    const base = r.mono ? "'Courier New', Consolas, monospace"
+      : r.serif ? "'Times New Roman', Tinos, 'Liberation Serif', 'Noto Serif', serif"
+      : r.cal ? 'Calibri, Carlito, Arial, sans-serif'
+      : r.roboto ? 'Roboto, Arial, sans-serif' : 'Arial, Helvetica, sans-serif';
+    return (fonts[r.font] ? `'${fonts[r.font].family}', ` : '') + (web[r.font] ? `'${web[r.font]}', ` : '') + base;
+  };
+  const css = (r, base) => {
+    const st = [];
+    if (!base || family(r) !== family(base)) st.push('font-family:' + family(r));
+    if (!base || r.b !== base.b) st.push('font-weight:' + (r.b ? 700 : 400));
+    if (!base || r.i !== base.i) st.push('font-style:' + (r.i ? 'italic' : 'normal'));
+    return st;
+  };
+  return fxParagraphs(fxSegments(rawItems, fullData, W, H), fullData, W, H).map(p => {
+    const first = p.lines[0], n = p.lines.length, size = first.size;
+    const left = Math.min(...p.lines.map(l => l.x)), width = p.right - left;
+    const base = p.lines.flatMap(l => l.runs).reduce((a, b) => b.str.length > a.str.length ? b : a);
+    const pitch = n > 1 ? (p.lines[n-1].y - first.y) / (n - 1) : size * 1.15;
+    const inner = p.lines.slice(0, -1), tol = size * 0.6;
+    let align = 'left';
+    if (n > 1) {
+      const rightEq = inner.every(l => Math.abs(l.right - p.right) < tol);
+      const leftEq = p.lines.slice(1).every(l => Math.abs(l.x - left) < tol);
+      const centers = p.lines.map(l => (l.x + l.right) / 2);
+      if (!leftEq && Math.max(...centers) - Math.min(...centers) < tol) align = 'center';
+      else if (rightEq && leftEq) align = 'justify';
+      else if (rightEq) align = 'right';
+    }
+    let html = '';
+    p.lines.forEach((l, li) => l.runs.forEach((r, ri) => {
+      let str = r.str;
+      if (ri === 0 && li > 0 && !/-$/.test(html.replace(/<[^>]+>/g, ''))) str = ' ' + str.replace(/^\s+/, '');
+      const st = css(r, base);
+      if (r.sup && !/[ºª¹²³]/.test(str)) st.push('vertical-align:super', 'font-size:.65em');
+      html += st.length ? `<span style="${st.join(';')}">${esc(str)}</span>` : esc(str);
+    }));
+    /* ajuste fino para a fonte substituta ocupar a mesma largura do original */
+    let measured = 0, real = 0, count = 0;
+    p.lines.forEach((l, li) => {
+      if (align === 'justify' && li < n - 1) return;
+      l.runs.forEach(r => {
+        mc.font = `${r.i ? 'italic ' : ''}${r.b ? 'bold ' : ''}${r.size}px ${family(r)}`;
+        measured += mc.measureText(r.str.trim()).width; real += r.w; count += r.str.trim().length;
+      });
+    });
+    let ls = count > 15 ? (real - measured) / count : 0;
+    ls = Math.max(-size * 0.08, Math.min(size * 0.05, ls));
+    const top = first.y - (pitch / 2 + size * 0.345);
+    const boxH = pitch * n;
+    const info = fxAnalyzeBox(fullData, bgData, W, H, left, first.y - size, width, boxH + size * 0.25);
+    const st = [
+      `left:${(left / vp.width * 100).toFixed(3)}%`, `top:${(top / vp.height * 100).toFixed(3)}%`,
+      `font-size:${cqw(size)}`, `line-height:${cqw(pitch)}`, `letter-spacing:${cqw(ls)}`,
+      `color:${info.ink}`, ...css(base), `min-width:${cqw(width)}`
+    ];
+    if (n > 1) st.push(`width:${cqw(width + size * 0.3)}`, 'white-space:pre-wrap', `text-align:${align}`, `text-indent:${cqw(first.x - left)}`);
+    if (Math.abs(first.ang) > 0.01) st.push(`transform:rotate(${first.ang.toFixed(4)}rad)`);
+    return `<div class="fx-t fx-ocr" contenteditable="true" data-ink="${info.ink}" data-fill="${info.fill}" data-minh="${cqw(boxH)}" data-minw="${cqw(width + (n > 1 ? size * 0.3 : 0))}" style="${st.join(';').replace(/"/g, "'")}">${html}</div>`;
+  }).join('');
+}
+
+/* parágrafo que cresce: reduz a fonte até 88% e, se ainda sobrar, sinaliza na tela */
+function fxFit(t) {
+  if (!t.dataset.minh || t.style.whiteSpace !== 'pre-wrap') return;
+  if (!t.dataset.size) { t.dataset.size = parseFloat(t.style.fontSize); t.dataset.lh = parseFloat(t.style.lineHeight); }
+  const set = k => { t.style.fontSize = (t.dataset.size * k).toFixed(3) + 'cqw'; t.style.lineHeight = (t.dataset.lh * k).toFixed(3) + 'cqw'; };
+  const max = () => parseFloat(t.dataset.minh) / 100 * t.parentElement.clientWidth + 2;
+  let k = 1; set(k);
+  while (t.scrollHeight > max() && k > 0.885) set(k -= 0.02);
+  const over = t.scrollHeight > max();
+  if (over) set(1);
+  t.classList.toggle('fx-over', over);
+}
+
+async function fxPageHtml(page, fonts) {
   const vp = page.getViewport({ scale: FX_SCALE });
   const full = await fxRender(page, vp, false);
   const bg = await fxRender(page, vp, true);
@@ -1741,68 +1991,34 @@ async function fxPageHtml(page) {
   const flags = await fontFlags(page, [...new Set(tc.items.map(i => i.fontName).filter(Boolean))]);
 
   const rawItems = tc.items.filter(i => i.str && i.str.trim()).map(i => {
+    const styleFam = (tc.styles[i.fontName] || {}).fontFamily;
     const m = pdfjsLib.Util.transform(vp.transform, i.transform), f = flags[i.fontName] || {};
     return {
       str: i.str, x: m[4], y: m[5], w: Math.max(0, i.width * FX_SCALE), size: Math.hypot(m[2], m[3]),
-      ang: Math.atan2(m[1], m[0]), b: !!f.bold, i: !!f.italic, serif: !!f.serif, mono: !!f.mono,
+      ang: Math.atan2(m[1], m[0]), b: !!f.bold, i: !!f.italic, serif: !!f.serif || styleFam === 'serif', mono: !!f.mono,
+      font: i.fontName, roboto: /roboto/i.test(f.name || ''),
       cal: /calibri|carlito/i.test(f.name || '')
     };
   });
 
-  rawItems.sort((a, b) => Math.abs(a.y - b.y) > 2.2 ? a.y - b.y : a.x - b.x);
-  const groups = [];
-  rawItems.forEach(it => {
-    const dup = groups.slice(-8).find(g =>
-      Math.abs(g.y - it.y) <= Math.max(2.5, it.size * 0.2) &&
-      Math.abs(g.ang - it.ang) < 0.02 &&
-      g.str.trim() === it.str.trim() &&
-      (Math.min(g.x + g.w, it.x + it.w) - Math.max(g.x, it.x)) > Math.min(Math.max(4, g.w), Math.max(4, it.w)) * 0.5
-    );
-    if (dup) { if (Math.abs(dup.x - it.x) > 0.08 || Math.abs(dup.y - it.y) > 0.08) dup.b = true; return; }
+  const web = await fxMatchFonts(page, rawItems, flags);
+  const spans = fxBlocks(page, vp, rawItems, fullData, bgData, W, H, fonts, web);
 
-    const p = groups[groups.length - 1];
-    const gap = p ? it.x - (p.x + p.w) : 0;
-    if (p && Math.abs(it.ang) < 0.01 && Math.abs(p.ang) < 0.01 && Math.abs(p.y - it.y) < 2.2 &&
-        Math.abs(p.size - it.size) < 1 && p.b === it.b && p.i === it.i && gap > -2 && gap < it.size * 0.6) {
-      if (gap > it.size * 0.15 && !/\s$/.test(p.str) && !/^\s/.test(it.str)) p.str += ' ';
-      p.str += it.str; p.w = it.x + it.w - p.x;
-    } else groups.push(it);
-  });
-
-  const mc = document.createElement('canvas').getContext('2d');
-  const cqw = v => (v / vp.width * 100).toFixed(3) + 'cqw';
-  const spans = groups.map(g => {
-    const fam = g.mono ? "'Courier New', Consolas, monospace" : g.serif ? "Caladea, Georgia, 'Times New Roman', serif" : g.cal ? 'Calibri, Carlito, Arial, sans-serif' : 'Arial, Helvetica, sans-serif';
-    mc.font = `${g.i ? 'italic ' : ''}${g.b ? 'bold ' : ''}${g.size}px ${fam}`;
-    const estW = Math.max(g.w, g.str.length * g.size * 0.45);
-    let ls = g.str.length > 1 ? (g.w - mc.measureText(g.str).width) / g.str.length : 0;
-    ls = Math.max(-g.size * 0.12, Math.min(g.size * 0.2, ls));
-    const info = fxAnalyzeBox(fullData, bgData, W, H, g.x, g.y - g.size, estW, g.size * 1.25);
-    const st = [
-      `left:${(g.x / vp.width * 100).toFixed(3)}%`,
-      `top:${((g.y - g.size * 0.92) / vp.height * 100).toFixed(3)}%`,
-      `font-size:${cqw(g.size)}`, `letter-spacing:${cqw(ls)}`,
-      `color:${info.ink}`, `font-family:${fam.replace(/"/g, "'")}`
-    ];
-    if (g.b) st.push('font-weight:700');
-    if (g.i) st.push('font-style:italic');
-    if (Math.abs(g.ang) > 0.01) st.push(`transform:rotate(${g.ang.toFixed(4)}rad)`);
-    const cls = info.hasDrawnText ? 'fx-t' : 'fx-t fx-ocr';
-    const attrs = info.hasDrawnText ? '' : ` data-ink="${info.ink}" data-fill="${info.fill}"`;
-    return `<div class="${cls}" contenteditable="true"${attrs} style="${st.join(';')}">${esc(g.str)}</div>`;
-  }).join('');
-
-  return `<div class="fx-page" contenteditable="false" style="aspect-ratio:${bg.width}/${bg.height}" data-w="${(vp.width / FX_SCALE).toFixed(1)}" data-h="${(vp.height / FX_SCALE).toFixed(1)}"><img class="fx-bg" src="${bg.toDataURL('image/png')}" alt="">${spans}</div>`;
+  return `<div class="fx-page" contenteditable="false" style="aspect-ratio:${full.width}/${full.height}" data-w="${(vp.width / FX_SCALE).toFixed(1)}" data-h="${(vp.height / FX_SCALE).toFixed(1)}"><img class="fx-bg" src="${full.toDataURL('image/png')}" alt="">${spans}</div>`;
 }
 
 async function renderFiel(buffer) {
-  const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buffer.slice(0)) }).promise;
-  const out = [];
+  const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buffer.slice(0)), fontExtraProperties: true }).promise;
+  const out = [], fonts = {};
+  Object.defineProperty(fonts, 'docId', { value: Date.now().toString(36) });
   for (let p = 1; p <= pdf.numPages; p++) {
     setStatus(`renderizando página ${p}/${pdf.numPages}…`);
-    out.push(await fxPageHtml(await pdf.getPage(p)));
+    out.push(await fxPageHtml(await pdf.getPage(p), fonts));
   }
-  return out.join('');
+  /* as fontes viajam com o documento (autosave e Salvar HTML) */
+  const faces = Object.values(fonts).filter(Boolean)
+    .map(f => `@font-face{font-family:'${f.family}';src:${f.src};unicode-range:${f.range}}`).join('');
+  return (faces ? `<style class="fx-fonts">${faces}</style>` : '') + out.join('');
 }
 
 /* ---------- interação com blocos visuais (Formulário / Digitalização) ---------- */
@@ -1813,6 +2029,7 @@ function rgbToHexStr(rgb) {
 function syncVisualControls() {
   if (!selFx || !document.body.contains(selFx)) return;
   const cs = getComputedStyle(selFx);
+  document.getElementById('fxFont').value = selFx.dataset.font || '';
   document.getElementById('fxTextColor').value = selFx.classList.contains('fx-ocr') && !selFx.classList.contains('fx-edited')
     ? (selFx.dataset.ink || '#000000') : rgbToHexStr(cs.color);
   const pg = selFx.closest('.fx-page'), pgW = pg ? pg.getBoundingClientRect().width : 800;
@@ -1844,9 +2061,21 @@ editor.addEventListener('input', e => {
     if (fx.dataset.minh) fx.style.minHeight = fx.dataset.minh;
     syncVisualControls();
   }
+  if (fx) fxFit(fx);
+});
+/* a barra muda de altura ao trocar de aba e a página se desloca sob o dedo:
+   vale o ponto onde o toque começou */
+let fxDown = null;
+editor.addEventListener('pointerdown', e => {
+  const pg = e.target.closest && e.target.closest('.fx-page');
+  if (!pg) { fxDown = null; return; }
+  const r = pg.getBoundingClientRect();
+  fxDown = { target: e.target, x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
 });
 editor.addEventListener('click', e => {
   if (typeof rewriteMode !== 'undefined' && (rewriteMode || rewriteJustDone)) return;
+  const started = fxDown && fxDown.target.closest('.fx-t');
+  if (started) { setSelImg(null); setSelFx(started); return; }
   if (e.target.tagName === 'IMG' && !e.target.classList.contains('fx-bg')) {
     const r = document.createRange(); r.selectNode(e.target);
     const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
@@ -1857,11 +2086,10 @@ editor.addEventListener('click', e => {
   if (fx) { setSelFx(fx); return; }
   setSelFx(null);
   const pg = e.target.closest('.fx-page');
-  if (!pg || e.target !== pg) return;
-  const r = pg.getBoundingClientRect();
+  if (!pg || e.target !== pg || !fxDown || fxDown.target !== pg) return;
   const t = document.createElement('div');
   t.className = 'fx-t'; t.contentEditable = 'true'; t.dataset.new = '1';
-  t.style.cssText = `left:${((e.clientX - r.left) / r.width * 100).toFixed(2)}%;top:${((e.clientY - r.top) / r.height * 100 - 0.6).toFixed(2)}%;font-size:${(1100 / (+pg.dataset.w || 595)).toFixed(3)}cqw;font-family:Calibri,Carlito,Arial,sans-serif;color:#000000`;
+  t.style.cssText = `left:${(fxDown.x * 100).toFixed(2)}%;top:${(fxDown.y * 100 - 0.6).toFixed(2)}%;font-size:${(1100 / (+pg.dataset.w || 595)).toFixed(3)}cqw;font-family:Calibri,Carlito,Arial,sans-serif;color:#000000`;
   pg.appendChild(t); t.focus(); setSelFx(t);
 });
 editor.addEventListener('focusout', e => {
@@ -1899,6 +2127,15 @@ function endFxDrag() {
   if (selImg) placeHandle();
 }
 
+document.getElementById('fxFont').addEventListener('change', async e => {
+  const t = selFx, fam = e.target.value; if (!t) return;
+  if (!t.dataset.orig) t.dataset.orig = t.style.fontFamily;
+  if (fam) {
+    if (!await fxLoadFont(fam, '', t.textContent)) setStatus('fonte não carregou (verifique a conexão)');
+    t.dataset.font = fam; t.style.fontFamily = `'${fam}', sans-serif`;
+  } else { delete t.dataset.font; t.style.fontFamily = t.dataset.orig; }
+  t.dispatchEvent(new Event('input', { bubbles: true }));
+});
 document.getElementById('fxTextColor').addEventListener('input', e => {
   if (!selFx) return; selFx.classList.add('fx-edited'); selFx.style.color = e.target.value;
 });
@@ -2204,21 +2441,15 @@ document.getElementById('btnFxOcr').addEventListener('click', async () => {
 });
 /* ---------- despacho dos especialistas ---------- */
 let lastPages = null, lastBuffer = null;
-function useFiel() {
-  const mode = document.getElementById('pdfMode').value;
-  if (mode === 'fiel' || mode === 'scan') return true;
-  if (mode === 'fluxo') return false;
-  const kind = lastPages && lastPages.kind;
-  return kind === 'scan' || kind === 'form';
-}
+/* Auto preserva a apresentação: só o modo Word reconstrói o texto */
+const useFiel = () => document.getElementById('pdfMode').value !== 'fluxo';
 function importLabel() {
   const mode = document.getElementById('pdfMode').value, kind = (lastPages && lastPages.kind) || 'flow';
   if (mode === 'fluxo') return 'Word';
   if (mode === 'fiel') return 'Formulário (visual fiel)';
   if (mode === 'scan') return 'Digitalização (foto/OCR)';
   if (kind === 'scan') return 'auto → Digitalização';
-  if (kind === 'form') return 'auto → Formulário';
-  return 'auto → Word';
+  return 'auto → Fiel';
 }
 async function renderPages() {
   if (!lastPages) return;
@@ -2347,7 +2578,7 @@ document.getElementById('btnSave').addEventListener('click', () => {
   const mode = document.getElementById('docFont').value;
   const stack = (mode === 'auto' ? docTypo.family : mode) === 'serif' ? FONT_SERIF : FONT_SANS;
   const extraCss = `table{border-collapse:collapse;width:100%;max-width:100%;table-layout:fixed}thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}th,td{border:1px solid #cbd5e1;padding:5px 7px;vertical-align:top;overflow-wrap:break-word;word-wrap:break-word;-webkit-print-color-adjust:exact;print-color-adjust:exact}th{background:#f2f2ef}table.d1-tbl-hrules th,table.d1-tbl-hrules td{border-left:0;border-right:0}table.d1-tbl-hrules thead th{background:transparent;border-top:1.5px solid #94a3b8;border-bottom:1.5px solid #64748b}table.d1-tbl-shaded th,table.d1-tbl-shaded td,table.d1-tbl-borderless th,table.d1-tbl-borderless td{border:0}table.d1-tbl-borderless th,table.d1-tbl-borderless td{background:transparent}table.d1-tbl-zebra tbody tr:nth-child(even) td{background-color:#f8fafc;-webkit-print-color-adjust:exact;print-color-adjust:exact}img{max-width:100%;height:auto}.d1-img-row{display:flex;align-items:center;justify-content:space-between;gap:12px}hr.page-break{border:0;height:0;break-after:page;page-break-after:always}.d1-cover{page:cover;break-after:page}.fx-page{position:relative;container-type:inline-size;overflow:hidden;margin:0 0 12px;break-after:page}.fx-bg{display:block;width:100%;height:100%}.fx-t{position:absolute;white-space:pre;line-height:1.15;transform-origin:0 85%}.fx-t.fx-ocr:not(.fx-edited){color:transparent!important}.fx-img,.fx-tbl-wrap{position:absolute}@media print{body{max-width:none;margin:0}.fx-page{margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}}`;
-  const html = `<!doctype html><meta charset="utf-8"><title>Documento editado</title><style>${document.getElementById('dynamicPrintCSS').textContent}body{font-family:${stack};font-size:${docTypo.bodyPt.toFixed(1)}pt;max-width:860px;margin:2em auto;line-height:1.42}${extraCss}</style>${wmHTML}${hdrHTML}${clone.innerHTML}${ftrHTML}`;
+  const html = `<!doctype html><meta charset="utf-8"><title>Documento editado</title>${document.getElementById('webFonts').outerHTML}<style>.fx-t[data-font] span{font-family:inherit!important}${document.getElementById('dynamicPrintCSS').textContent}body{font-family:${stack};font-size:${docTypo.bodyPt.toFixed(1)}pt;max-width:860px;margin:2em auto;line-height:1.42}${extraCss}</style>${wmHTML}${hdrHTML}${clone.innerHTML}${ftrHTML}`;
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
   a.download = 'documento_editado.html'; a.click();
@@ -2357,7 +2588,7 @@ document.getElementById('btnClear').addEventListener('click', () => {
   if (confirm('Limpar o editor?')) {
     editor.innerHTML = ''; hdrEl.innerHTML = ''; ftrEl.innerHTML = ''; lastPages = null; lastBuffer = null;
     setSelImg(null); setSelFx(null);
-    try { localStorage.removeItem(AS_KEY); } catch (e) {}
+    clearSave();
     updatePrintStyles(); updateContextBar(); setStatus('pronto');
   }
 });
@@ -2535,14 +2766,42 @@ function snapshot() {
            docFont: document.getElementById('docFont').value, pdfMode: document.getElementById('pdfMode').value,
            wm: document.getElementById('wmText').value, opts, t: Date.now() };
 }
+/* IndexedDB comporta as imagens das páginas; localStorage fica como reserva */
+function idb(mode, op) {
+  return new Promise((ok, no) => {
+    const open = indexedDB.open('d1pdf', 1);
+    open.onupgradeneeded = () => open.result.createObjectStore('autosave');
+    open.onerror = () => no(open.error);
+    open.onsuccess = () => {
+      const db = open.result, tx = db.transaction('autosave', mode), req = op(tx.objectStore('autosave'));
+      tx.oncomplete = () => { db.close(); ok(req.result); };
+      tx.onerror = tx.onabort = () => { db.close(); no(tx.error); };
+    };
+  });
+}
 let asTimer = null;
+async function saveNow() {
+  clearTimeout(asTimer); asTimer = null;
+  if (!editor.textContent.trim() && !editor.querySelector('table,img')) return;
+  const data = snapshot();
+  try {
+    try {
+      await idb('readwrite', st => st.put(data, AS_KEY));
+      try { localStorage.removeItem(AS_KEY); } catch (e) {}
+    } catch (e) { localStorage.setItem(AS_KEY, JSON.stringify(data)); }
+    setStatus('autosave ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }));
+  } catch (e) { setStatus('autosave falhou — use Salvar HTML'); }
+}
 function scheduleSave() {
   clearTimeout(asTimer);
-  asTimer = setTimeout(() => {
-    if (!editor.textContent.trim() && !editor.querySelector('table,img')) return;
-    try { localStorage.setItem(AS_KEY, JSON.stringify(snapshot())); setStatus('autosave ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })); }
-    catch (e) { setStatus('autosave cheio (muitas imagens) — use Salvar HTML'); }
-  }, 1500);
+  asTimer = setTimeout(saveNow, 1500);
+}
+/* no celular, grava o pendente ao trocar de aplicativo */
+document.addEventListener('visibilitychange', () => { if (document.hidden && asTimer) saveNow(); });
+function clearSave() {
+  clearTimeout(asTimer); asTimer = null;
+  try { localStorage.removeItem(AS_KEY); } catch (e) {}
+  idb('readwrite', st => st.delete(AS_KEY)).catch(() => {});
 }
 function loadSnapshot(d) {
   editor.innerHTML = d.html || ''; hdrEl.innerHTML = d.hdr || ''; ftrEl.innerHTML = d.ftr || '';
@@ -2560,14 +2819,15 @@ new MutationObserver(() => updatePrintStyles()).observe(editor, { childList: tru
 ['pageSize', 'pageOri', 'docFont', 'pdfMode', 'wmText', 'mT', 'mR', 'mB', 'mL', ...OPT_IDS].forEach(id =>
   document.getElementById(id).addEventListener('change', scheduleSave));
 document.getElementById('wmText').addEventListener('input', scheduleSave);
-(function offerRestore() {
-  try {
-    const raw = localStorage.getItem(AS_KEY); if (!raw) return;
-    const d = JSON.parse(raw), btn = document.getElementById('btnRestore');
-    btn.textContent = 'Recuperar (' + new Date(d.t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + ')';
-    btn.style.display = '';
-    btn.addEventListener('click', () => { loadSnapshot(d); btn.style.display = 'none'; setStatus('autosave recuperado'); });
-  } catch (e) {}
+(async function offerRestore() {
+  let d = null;
+  try { d = await idb('readonly', st => st.get(AS_KEY)); } catch (e) {}
+  try { d = d || JSON.parse(localStorage.getItem(AS_KEY)); } catch (e) {}
+  if (!d) return;
+  const btn = document.getElementById('btnRestore');
+  btn.textContent = 'Recuperar (' + new Date(d.t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + ')';
+  btn.style.display = '';
+  btn.addEventListener('click', () => { loadSnapshot(d); btn.style.display = 'none'; setStatus('autosave recuperado'); });
 })();
 
 /* ---------- imagens: inserir, alinhar, substituir, colar, arrastar, redimensionar ---------- */
